@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DLR ZH – Kombinációs hálózatok lépésről lépésre</title>
+<meta name="description" content="Digitális logikai rendszerek ZH gyakorló: Karnaugh-tábla, NAND-megvalósítás, többkimenetű hálózat, hazárd, multiplexer – papíron és DSCH 3.5-ben, lépésről lépésre.">
+<meta name="theme-color" content="#e9f0ec">
+<style>
+/* betöltő képernyő – inline, hogy azonnal megjelenjen */
+#boot{position:fixed;inset:0;z-index:90;display:grid;place-items:center;font:500 14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#1f2a2e;
+  background:#e9f0ec;background-image:linear-gradient(rgba(40,120,100,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(40,120,100,.13) 1px,transparent 1px);background-size:12px 12px;
+  transition:clip-path .7s cubic-bezier(.76,0,.24,1);clip-path:inset(0 0 0 0);animation:bootFail .01s 4.5s forwards}
+#boot svg{width:min(320px,70vw);height:auto;overflow:visible}
+#boot .g{fill:none;stroke:#1f2a2e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:bootDraw .55s cubic-bezier(.6,0,.3,1) forwards}
+#boot .g:nth-child(2){animation-delay:.12s}#boot .g:nth-child(3){animation-delay:.24s}#boot .g:nth-child(4){animation-delay:.36s}#boot .g:nth-child(5){animation-delay:.48s}
+#boot .led{fill:#c9d4cf;transition:fill .2s}#boot.done .led{fill:#e23b2e;filter:drop-shadow(0 0 8px #e23b2e)}
+#boot .amp{font:700 30px Georgia,serif;fill:#1f2a2e;opacity:0;animation:bootIn .3s .5s forwards}
+#boot .meta{display:flex;justify-content:space-between;width:min(320px,70vw);margin-top:16px}
+#boot .pct{font-variant-numeric:tabular-nums}
+#boot .skip{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));font-size:12px;opacity:.6}
+#boot.off{clip-path:inset(0 0 100% 0);pointer-events:none}
+#boot.gone{display:none}
+@keyframes bootDraw{to{stroke-dashoffset:0}}@keyframes bootIn{to{opacity:1}}@keyframes bootFail{to{visibility:hidden;pointer-events:none}}
+@media (prefers-reduced-motion:reduce){#boot .g{animation:none;stroke-dashoffset:0}#boot.off{clip-path:none;opacity:0;transition:opacity .2s}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=JetBrains+Mono:wght@400;600&family=Caveat:wght@600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body class="booting">
+<div id="boot" role="status" aria-label="Betöltés">
+  <div>
+    <svg viewBox="0 0 320 130" aria-hidden="true">
+      <path class="g" pathLength="1" d="M10 40 H110 M10 90 H110"/>
+      <path class="g" pathLength="1" d="M110 15 H200 V115 H110 Z"/>
+      <path class="g" pathLength="1" d="M206 65 m-6 0 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0"/>
+      <path class="g" pathLength="1" d="M212 65 H280"/>
+      <path class="g" pathLength="1" d="M280 50 v30"/>
+      <text class="amp" x="141" y="76">&amp;</text>
+      <circle class="led" cx="298" cy="65" r="11"/>
+    </svg>
+    <div class="meta"><span>DLR · kombinációs hálózatok</span><span class="pct"><span id="bootPct">0</span>%</span></div>
+  </div>
+  <div class="skip" id="bootSkip">kattints a kihagyáshoz</div>
+</div>
+<script>
+/* Gyors betöltő: 0→100 számláló, közben egy NAND kapu „rajzolja meg magát” (SVG stroke-dashoffset technika). */
+(function(){var b=document.getElementById('boot'),p=document.getElementById('bootPct'),r=matchMedia('(prefers-reduced-motion: reduce)').matches,seen=false;
+try{seen=sessionStorage.getItem('dlr_boot')==='1';sessionStorage.setItem('dlr_boot','1')}catch(e){}
+if(matchMedia('(pointer:coarse)').matches)document.getElementById('bootSkip').textContent='koppints a kihagyáshoz';
+var MIN=r?150:(seen?380:950),t0=performance.now(),loaded=false,shown=0,done=false;
+function ready(){loaded=true}if(document.readyState==='complete')ready();else addEventListener('load',ready);setTimeout(ready,3000);
+function f(now){if(done)return;var el=now-t0,cap=loaded?100:92,tg=Math.min(cap,el/MIN*100);shown+=(tg-shown)*(loaded&&el>MIN?.35:.2);if(tg>=100&&shown>99.4)shown=100;p.textContent=Math.floor(shown);if(shown>=100)fin();else requestAnimationFrame(f)}
+function fin(){if(done)return;done=true;p.textContent='100';b.classList.add('done');setTimeout(function(){b.classList.add('off');document.body.classList.remove('booting');dispatchEvent(new Event('dlr:booted'));setTimeout(function(){b.classList.add('gone')},800)},r?0:180)}
+b.addEventListener('pointerdown',fin);addEventListener('keydown',function k(){fin();removeEventListener('keydown',k)});requestAnimationFrame(f)})();
+</script>
+
+<header class="top">
+  <a class="brand" href="#/">DLR<span>·</span>ZH</a>
+  <nav class="topnav" aria-label="Fő navigáció">
+    <a href="#/" data-nav="home">Feladatok</a>
+    <a href="#/gyakorlo" data-nav="gen">Saját feladat</a>
+    <a href="#/puska" data-nav="cheat">ZH-puska</a>
+  </nav>
+</header>
+
+<main id="view"></main>
+
+<footer class="foot">
+  <p>Forrás: Előadások_MW2023 – Kombinációs hálózatok, 1–66. dia; DSCH 3.5 (Etienne Sicard) súgója. A letölthető <code>.sch</code> fájlokat ez az oldal generálja a DSCH 3.5 saját fájlformátumában.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="dschsyms.js"></script>
+<script src="logic.js"></script>
+<script src="circuit.js"></script>
+<script src="tasks.js"></script>
+<script src="app.js"></script>
+<script src="cursor.js"></script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
