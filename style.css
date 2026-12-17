@@ -269,3 +269,14 @@ code,.mono{font-family:var(--mono);font-size:.9em}
 @media (max-width:640px){.expr-in{grid-template-columns:1fr}.expr-in .btn{width:100%}}
 .nb + .nb{margin-left:.14em}
 @media (max-width:640px){.expr-t{font-size:.78rem}.expr-t th,.expr-t td{padding:3px 6px}}
+/* hazárd-vizsgálat */
+.hzmark{fill:none;stroke:var(--one);stroke-width:2.4;stroke-dasharray:4 3;animation:hzp 1.6s ease-in-out infinite}
+.hzlab{font:700 9px var(--mono);fill:var(--one)}
+@keyframes hzp{50%{stroke-opacity:.35}}
+@media (prefers-reduced-motion:reduce){.hzmark{animation:none}}
+.timings{display:flex;flex-wrap:wrap;gap:14px}
+.timings figure{margin:0;flex:1 1 320px}
+.timings figcaption{font-size:.86rem;margin-bottom:4px}
+.ok-box{padding:10px 12px;border-left:3px solid var(--ok);background:rgba(15,157,116,.09);border-radius:6px}
+.hzbox h4{margin-top:18px}
+.btn.tgl[aria-pressed="true"]{background:var(--one);color:#fff;border-color:var(--ink)}

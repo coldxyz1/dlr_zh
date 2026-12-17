@@ -37,17 +37,19 @@ function solve(task, style) {
   const outs = task.outputs.map((o, i) => {
     const m = L.minimize(n, o.ones, o.dc || []);
     const cover = (task.cover && task.cover[i]) || m.cover;
-    return { ...o, min: m, cover };
+    const r = { ...o, min: m, cover, final: cover };
+    if (task.hazardCheck) { r.hz = L.hazardFix(n, o.ones, o.dc || [], cover); r.final = [...cover, ...r.hz.add]; }
+    return r;
   });
   style = style || task.style;
   let circ = null, err = null;
   try {
     if (style === 'mux') circ = C.layoutMux({ vars: task.vars, sel: task.mux.sel, data: task.mux.data, out: task.outputs[0].name });
     else {
-      const consts = outs.filter(o => !o.cover.length || o.cover.some(t => !/[01]/.test(t)));
+      const consts = outs.filter(o => !o.final.length || o.final.some(t => !/[01]/.test(t)));
       if (consts.length) err = 'A függvény konstans (mindig 0 vagy mindig 1), ehhez nem kell kapu.';
-      else if (outs.some(o => o.cover.length > 4)) err = 'Ehhez a függvényhez 4-nél több tag kell; a DSCH-ban legfeljebb 4 bemenetű NAND/VAGY kapu van, ezt kaszkádosítani kellene. Válassz egyszerűbb függvényt.';
-      else circ = C.layout({ vars: task.vars, outputs: outs.map(o => ({ name: o.name, terms: o.cover })), style });
+      else if (outs.some(o => o.final.length > 4)) err = (task.hazardCheck && outs.some(o => o.cover.length <= 4) ? 'A hazárdmentes alakhoz 4-nél több tag kell (a hazárd-vizsgálat lépésben látod mindet). ' : '') + 'Ehhez a függvényhez 4-nél több tag kell; a DSCH-ban legfeljebb 4 bemenetű NAND/VAGY kapu van, ezt kaszkádosítani kellene. Válassz egyszerűbb függvényt.';
+      else circ = C.layout({ vars: task.vars, outputs: outs.map(o => ({ name: o.name, terms: o.final })), style });
     }
   } catch (e) { err = 'Nem sikerült a rajzot elkészíteni: ' + e.message; }
   return { n, outs, style, circ, err };
@@ -86,6 +88,10 @@ function kmapSVG(n, vars, out, terms, opts = {}) {
       }
       g += `<path class="loop" data-term="${t}" style="--c:${color};--d:${k * 0.35}s" d="${d}"/>`;
     });
+  });
+  (opts.marks || []).forEach(mk => {
+    const p = Lay.pos(mk.m), cx = ox + p.c * cs + cs / 2, cy = oy + p.r * cs + cs / 2;
+    g += `<circle class="hzmark" cx="${cx - 2}" cy="${cy}" r="19"/><text class="hzlab" x="${ox + p.c * cs + 5}" y="${oy + p.r * cs + 13}">${mk.label}</text>`;
   });
   return `<svg class="kmap" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Karnaugh-tábla ${esc(out.name)}"><defs><clipPath id="kc${opts.uid || ''}"><rect x="${ox}" y="${oy}" width="${Lay.cols.length * cs}" height="${Lay.rows.length * cs}"/></clipPath></defs>${g.replace(/<path class="loop"/g, `<path clip-path="url(#kc${opts.uid || ''})" class="loop"`)}</svg>`;
 }
@@ -139,17 +145,18 @@ function renderSolution(task, host, opts = {}) {
     let fm = outs.map(o => `<p class="formula big"><b>${o.name}</b> = ${o.cover.map((t, k) => termChip(t, k, vars)).join(' + ')}</p>`).join('');
     fm += `<p class="hint">Kiolvasás: egy hurokban az a változó marad meg, amelyik a hurok minden cellájában ugyanannyi: ha 1, ponáltan, ha 0, negáltan. Ami változik, az kiesik.</p>`;
     steps.push(['Egyszerűsített függvény', fm]);
+    if (task.hazardCheck) steps.push(['Hazárd-vizsgálat és hazárdmentesítés', hazardGenHTML(S, task, opts.uid || 'x')]);
     // 5. átalakítás
     if (isMux) {
       const D = task.mux.data;
       steps.push(['Multiplexer programozása', `<p>MPX 4-1: a címző bemenetekre a változók kerülnek (<b>S1 = ${task.mux.sel[0]}</b>, <b>S0 = ${task.mux.sel[1]}</b>). Minden címhez (= igazságtábla-sorhoz) a megfelelő adatbemenetre azt az értéket kötjük, amit a függvény abban a sorban ad.</p>
         <table class="tt small"><thead><tr><th>S1=${task.mux.sel[0]}</th><th>S0=${task.mux.sel[1]}</th><th>Y</th><th>bekötés</th></tr></thead><tbody>${[0, 1, 2, 3].map(i => `<tr><td>${i >> 1}</td><td>${i & 1}</td><td>D${i}</td><td class="o">${D[i] === '1' ? '1 (VDD)' : D[i] === '0' ? '0 (VSS)' : esc(D[i])}</td></tr>`).join('')}</tbody></table>`]);
     } else if (isNand) {
-      steps.push(['Átalakítás NAND kapukra (De Morgan)', `<p>Kétszer tagadjuk a függvényt (ettől nem változik), majd a belső tagadást a De Morgan-azonossággal szétbontjuk: <i>a VAGY tagadása = a tagadások ÉS-e</i> (37. dia).</p>${outs.map(o => `<p class="formula big"><b>${o.name}</b> = ${L.nandHTML(o.cover, vars)}</p>`).join('')}
+      steps.push(['Átalakítás NAND kapukra (De Morgan)', `<p>Kétszer tagadjuk a függvényt (ettől nem változik), majd a belső tagadást a De Morgan-azonossággal szétbontjuk: <i>a VAGY tagadása = a tagadások ÉS-e</i> (37. dia).</p>${outs.map(o => `<p class="formula big"><b>${o.name}</b> = ${L.nandHTML(o.final, vars)}</p>`).join('')}
         <p>Ebből olvasható ki a kapuszintű terv: <b>minden szorzattag egy NAND kapu</b> (első szint), és ezek kimenetei egy <b>közös NAND kapuba</b> mennek (második szint). Az egyetlen literálból álló tagot nem kell kapuval tagadni: annak <b>negáltja</b> megy közvetlenül a kimeneti NAND-ra.</p>
         <p class="hint">Ha csak NAND kapud van: az inverter is megépíthető egy NAND kapuból, ha a két bemenetét összekötöd (A·A = A, így NAND(A,A) = A̅).</p>`]);
     } else {
-      steps.push(['ÉS–VAGY alak', `<p>A diák rajzain (16., 57–58. dia) a hálózat ÉS kapukból (szorzatok) és egy VAGY kapuból (összeg) áll, a negált változókat inverter adja.</p>${outs.map(o => `<p class="formula big"><b>${o.name}</b> = ${L.sopHTML(o.cover, vars)}</p>`).join('')}<p class="hint">ZH-n figyeld meg, milyen kaput kér a feladat! NAND-ra a fenti gombbal válthatsz.</p>`]);
+      steps.push(['ÉS–VAGY alak', `<p>A diák rajzain (16., 57–58. dia) a hálózat ÉS kapukból (szorzatok) és egy VAGY kapuból (összeg) áll, a negált változókat inverter adja.</p>${outs.map(o => `<p class="formula big"><b>${o.name}</b> = ${L.sopHTML(o.final, vars)}</p>`).join('')}<p class="hint">ZH-n figyeld meg, milyen kaput kér a feladat! NAND-ra a fenti gombbal válthatsz.</p>`]);
     }
     // hazárd
     if (task.hazard) steps.push(['Statikus hazárd', hazardHTML(task, vars)]);
@@ -209,6 +216,13 @@ function renderSolution(task, host, opts = {}) {
     apply();
     // hazárd diagram
     $$('[data-haz]', host).forEach(el => el.innerHTML = timingSVG(task, el.dataset.haz === 'fix'));
+    $$('[data-hzsel]', host).forEach(b => b.onclick = () => {
+      const box = b.closest('.hzbox'), o = S.outs[+box.dataset.o], h = o.hz.hazards[+b.dataset.hzsel];
+      $$('[data-hzsel]', box).forEach(x => x.setAttribute('aria-pressed', x === b));
+      $('.hz-timing', box).innerHTML = hazardTimingHTML(task, o, h);
+      observeDraw(box, true);
+    });
+    $$('.hzbox', host).forEach(box => { const b = $('[data-hzsel]', box); if (b) b.click(); });
   };
   draw();
 }
@@ -255,7 +269,7 @@ function drawSteps(S, task) {
     <li>A kapuk bemeneteit kösd a megfelelő sínre. Ahol egy sínről leágazol, oda tegyél <b>pöttyöt</b>. Pötty nélküli keresztezés = nincs összeköttetés.</li>
     ${S.circ.NL.terms.some(e => e.kind === 'pass') ? `<li>Az egyliterálos tag(ok)nál nincs első szintű kapu: ${S.style === 'nand' ? '<b>a literál negáltja</b>' : 'a literál'} megy közvetlenül a kimeneti kapura.</li>` : ''}
     <li>Második szint: ${g2.map(s => `${s.op === 'not' ? 'egy inverter' : `egy ${s.inNets.length} bemenetű ${gname(s)} kapu`}`).join(' és ')}, a kimenete ${S.outs.map(o => o.name).join(', ')}.${S.outs.length > 1 ? ' A közös tag kapuját csak egyszer rajzold meg, a kimenetét kösd mindkét kimeneti kapura!' : ''}</li>
-    <li>Írd mellé a végső függvényt: ${S.outs.map(o => `${o.name} = ${L.sopHTML(o.cover, task.vars)}`).join('; ')}.</li></ol>`;
+    <li>Írd mellé a végső függvényt: ${S.outs.map(o => `${o.name} = ${L.sopHTML(o.final, task.vars)}`).join('; ')}.</li></ol>`;
 }
 
 function dschHTML(S, task) {
@@ -290,6 +304,71 @@ function checkHTML(S, task) {
   return `<p>Kattints egy sorra: a rajzon beállnak a bemenetek, és látod, mit mutat a LED. DSCH-ban pontosan ezt kell látnod, amikor a gombokat ugyanígy állítod.</p>
     <div class="sim-bar"><span>Bemenet: <b class="mono" data-curin></b></span>${S.outs.map((o, i) => `<span>${o.name} = <b data-curout="${i}"></b></span>`).join('')}<span class="togs">${task.vars.map(v => `<button class="tog" data-tog="${v}">${v}</button>`).join('')}</span><button class="btn" data-runall>Összes sor lejátszása</button></div>
     <div class="tt-wrap"><table class="tt chk"><thead><tr><th class="idx">#</th><th>${task.vars.join('')}</th>${S.outs.map(o => `<th>${o.name} elvárt</th><th>${o.name} kapott</th><th></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+/* ---------- általános hazárd-vizsgálat (ZH-típus) ---------- */
+function hazardGenHTML(S, task, uid) {
+  const vars = task.vars, n = vars.length;
+  return S.outs.map((o, oi) => {
+    const hz = o.hz.hazards, add = o.hz.add;
+    const method = `<p><b>Módszer (statikus 1-es hazárd, ÉS–VAGY / NAND–NAND hálózat):</b> rajzold be a K-táblába a minimális lefedés hurkait. Keress <b>két szomszédos 1-est</b> (egy változóban térnek el), amelyek <b>különböző hurokban</b> vannak, és <b>nincs olyan hurok, amely mindkettőt tartalmazza</b>. Minden ilyen határ egy hazárd: ha ott csak az az egy változó vált, a kimenetnek 1-ben kellene maradnia, de az inverter késleltetése miatt egy pillanatra mindkét szorzattag 0 lesz → a kimeneten rövid 0 impulzus (tüske).</p>
+      <p><b>Kiküszöbölés:</b> minden ilyen szomszédos párt fedj le egy <b>plusz (redundáns) hurokkal</b> – ez a két cellát összekötő prímimplikáns. Logikailag felesleges, de a változás alatt is 1-ben tartja a kimenetet.</p>`;
+    if (!hz.length) return `<div class="hzbox" data-o="${oi}">${method}
+      <div class="kms"><figure class="kmfig"><figcaption>${o.name} = ${L.sopHTML(o.cover, vars)}</figcaption>${kmapSVG(n, vars, o, o.cover, { uid: uid + 'hz0' + oi })}</figure></div>
+      <p class="ok-box"><b>Nincs statikus hazárd.</b> Minden szomszédos 1-es pár közös hurokban van (vagy nincs szomszédos 1-es pár két különböző hurok között), így egyetlen bemenet változásakor sem lesz tüske. A hálózat így hazárdmentes, nem kell plusz tag.</p>
+      <p class="hint">Ha egyszerre <b>több</b> bemenet változik, az funkcionális hazárd – az redundáns taggal nem szüntethető meg (csak szinkronizálással).</p></div>`;
+    const marks = []; hz.forEach((h, k) => { marks.push({ m: h.a, label: 'H' + (k + 1) }); marks.push({ m: h.b, label: 'H' + (k + 1) }); });
+    const rows = hz.map((h, k) => {
+      const ta = o.cover.find(t => L.covers(t, h.a)), tb = o.cover.find(t => L.covers(t, h.b));
+      const fix = [...o.cover, ...add].find(t => L.covers(t, h.a) && L.covers(t, h.b));
+      const ba = L.bits(h.a, n), bb = L.bits(h.b, n), v = vars[h.varIdx];
+      const fixed = vars.filter((_, i) => i !== h.varIdx).map((x, i2) => { const i = vars.indexOf(x); return `${x}=${ba[i]}`; }).join(', ');
+      return `<tr><td><b>H${k + 1}</b></td><td class="mono">${h.a} (${ba}) ↔ ${h.b} (${bb})</td><td><b>${v}</b> vált, ${fixed}</td><td>${L.termHTML(ta, vars)} | ${L.termHTML(tb, vars)}</td><td class="o">${L.termHTML(fix, vars)}</td></tr>`;
+    }).join('');
+    return `<div class="hzbox" data-o="${oi}">${method}
+      <h4>1. Szomszédos 1-esek két hurok határán</h4>
+      <div class="kms"><figure class="kmfig"><figcaption>hazárdos: ${o.name} = ${L.sopHTML(o.cover, vars)}</figcaption>${kmapSVG(n, vars, o, o.cover, { uid: uid + 'hza' + oi, marks })}</figure>
+      <figure class="kmfig"><figcaption>hazárdmentes: ${o.name} = ${L.sopHTML(o.final, vars)}</figcaption>${kmapSVG(n, vars, o, o.final, { uid: uid + 'hzb' + oi })}</figure></div>
+      <div class="tt-wrap"><table class="tt expr-t"><thead><tr><th></th><th>cellapár</th><th>kritikus bemenetváltozás</th><th>külön hurkok</th><th class="o">plusz tag</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint">A táblán a hazárdos párok szaggatott körrel (H1, H2, …) jelölve. A tábla szélei is szomszédosak! ${hz.length > add.length ? 'Egy plusz tag több hazárdot is lefedhet.' : ''}</p>
+      <h4>2. Hazárdmentes függvény</h4>
+      <p class="formula big"><b>${o.name}</b> = ${o.final.map((t, k) => termChip(t, k, vars)).join(' + ')}</p>
+      <p>A ${add.map(t => L.termHTML(t, vars)).join(', ')} tag ${add.length > 1 ? 'ok' : ''} logikailag redundáns (az igazságtábla nem változik), de ${add.length > 1 ? 'ezek' : 'ez'} nélkül a hálózat hazárdos. <b>A rajzot (és a DSCH-t) már ezzel a bővített alakkal készítjük.</b></p>
+      <h4>3. Idődiagram (minden kapu 1 egység késleltetésű)</h4>
+      ${hz.length > 1 ? `<div class="seg sm" role="group" aria-label="Hazárd kiválasztása">${hz.map((_, k) => `<button data-hzsel="${k}" aria-pressed="${k === 0}">H${k + 1}</button>`).join('')}</div>` : `<button data-hzsel="0" hidden></button>`}
+      <div class="hz-timing"></div></div>`;
+  }).join('');
+}
+function hazardTimingHTML(task, o, h) {
+  const vars = task.vars, n = vars.length, v = vars[h.varIdx];
+  const toArr = m => vars.map((_, i) => (m >> (n - 1 - i)) & 1);
+  const run = (terms, from, to) => {
+    const c = C.layout({ vars, outputs: [{ name: o.name, terms }], style: 'andor' });
+    const a = {}, b = {}; vars.forEach((x, i) => { a[x] = from[i]; b[x] = to[i]; });
+    return { c, s: C.timing(c, a, b, 11, 2) };
+  };
+  // az az irány, amelyben a tüske látszik
+  let from = toArr(h.a), to = toArr(h.b);
+  if (!run(o.cover, from, to).s['out_' + o.name].includes(0)) [from, to] = [to, from];
+  const svg = (terms, fixed) => {
+    const { c, s } = run(terms, from, to);
+    const rows = [{ net: v, label: v }, ...(s[v + "'"] ? [{ net: v + "'", label: v + '̅' }] : []), ...c.NL.terms.map(e => ({ net: e.netOut, label: L.termText(e.t, vars) })), { net: 'out_' + o.name, label: o.name }];
+    const step = 34, rh = 30, lw = 62, W = lw + step * 11 + 10, H = rows.length * rh + 26;
+    let g = '';
+    for (let t = 0; t <= 11; t++) g += `<line class="tgrid" x1="${lw + t * step}" y1="4" x2="${lw + t * step}" y2="${H - 18}"/>`;
+    rows.forEach((r, i) => {
+      const y0 = 10 + i * rh, hi = y0 + 4, lo = y0 + rh - 10, arr = s[r.net] || [];
+      let d = `M${lw} ${arr[0] ? hi : lo}`;
+      arr.forEach((x, t) => { d += ` V${x ? hi : lo} H${lw + (t + 1) * step}`; });
+      const glitch = r.net === 'out_' + o.name && arr.includes(0);
+      g += `<text class="tlab" x="${lw - 8}" y="${y0 + rh / 2 + 2}" text-anchor="end">${r.label}</text><path class="tw ${r.net.startsWith('out_') ? 'f' : ''} ${glitch ? 'glitch' : ''}" d="${d}"/>`;
+    });
+    g += `<text class="tlab sm" x="${lw + 2 * step}" y="${H - 4}" text-anchor="middle">${from.join('')}→${to.join('')}</text>`;
+    const bad = s['out_' + o.name].includes(0);
+    return `<figure><figcaption>${fixed ? `A plusz taggal (${L.termText(o.final.filter(t => !o.cover.includes(t)).find(t => L.covers(t, h.a) && L.covers(t, h.b)) || '', vars)}): ${bad ? 'még tüske ✗' : `${o.name} végig 1 – nincs hazárd ✓`}` : `Minimális (hazárdos) alak: ${o.name}-en rövid 0 impulzus ✗`}</figcaption><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="tsvg">${g}</svg></figure>`;
+  };
+  return `<p><b>${vars.join('')} = ${from.join('')} → ${to.join('')}</b> (csak ${v} változik, ${o.name}-nek végig 1-nek kellene lennie). A ${v}-t ponáltan tartalmazó tag azonnal kikapcsol, a ${v}̅-t tartalmazó viszont az inverter késése miatt csak egy lépéssel később kapcsol be – közben egyik tag sem 1, ezért ${o.name} egy pillanatra 0. (A másik irányban, ${v} 0→1-nél a két tag átfed, ott ennél a modellnél nem látszik tüske, de a valóságban a késleltetések arányától függ – ZH-n mindkét irányt hazárdosnak tekintjük.)</p>
+    <div class="timings">${svg(o.cover, false)}${svg(o.final, true)}</div>`;
 }
 
 function hazardHTML(task, vars) {
@@ -365,8 +444,15 @@ function renderHome() {
     <section class="tasks-sec">
       <h2>ZH-típusú feladatok: képletből kapuáramkör</h2>
       <p class="sub">Ilyen lesz a ZH: adott egy algebrai alak (pl. Q = AB̅ + A̅C̅ + AB̅C̅) → igazságtábla → Karnaugh-tábla → legegyszerűbb alak → kapuszintű rajz. Az első a kiadott feladatlap.</p>
-      <div class="cards">${window.TASKS.map((t, i) => t.zh ? `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">Z${t.id.slice(2)}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span><span class="card-f">${t.vars.length} változó · ${t.outputs[0].name}(1) = (${t.outputs[0].ones.join(', ')})</span></a>` : '').join('')}
+      <div class="cards">${window.TASKS.map((t, i) => t.zh && !t.hzTask ? `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">Z${t.id.slice(2)}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span><span class="card-f">${t.vars.length} változó · ${t.outputs[0].name}(1) = (${t.outputs[0].ones.join(', ')})</span></a>` : '').join('')}
         <a class="card spot gen" href="#/gyakorlo"><span class="card-n">+</span><span class="card-tag">Gyakorló</span><span class="card-t">Saját képlet beírása</span><span class="card-f">Írd be a ZH-n kapott függvényt (pl. AB' + A'C'), és lépésenként megoldja</span></a>
+      </div>
+    </section>
+    <section class="tasks-sec">
+      <h2>ZH-típusú feladatok: hazárd keresése és kiküszöbölése</h2>
+      <p class="sub">Szomszédos 1-esek két hurok határán → statikus hazárd → redundáns (átfedő) hurok. Idődiagrammal, hazárdmentes kapuáramkörrel és DSCH-fájllal.</p>
+      <div class="cards">${window.TASKS.filter(t => t.hzTask).map(t => `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">${t.id.toUpperCase()}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span><span class="card-f">${(() => { const o = t.outputs[0], c = L.minimize(t.vars.length, o.ones, []).cover, h = L.hazardFix(t.vars.length, o.ones, [], c); return h.hazards.length ? `${h.hazards.length} hazárdos pár → +${h.add.map(x => L.termHTML(x, t.vars)).join(', ')}` : 'nincs statikus hazárd'; })()}</span></a>`).join('')}
+        <a class="card spot gen" href="#/gyakorlo"><span class="card-n">+</span><span class="card-tag">Gyakorló</span><span class="card-t">Saját függvény hazárd-vizsgálattal</span><span class="card-f">Kapcsold be a „Hazárd-vizsgálat” gombot a Saját feladat oldalon</span></a>
       </div>
     </section>
     <section class="tasks-sec">
@@ -411,7 +497,7 @@ function renderTaskView(t) {
   const i = window.TASKS.indexOf(t), prev = window.TASKS[i - 1], next = window.TASKS[i + 1];
   $('#view').innerHTML = `<article class="task">
     <header class="task-head">
-      <p class="crumb"><a href="#/">Feladatok</a> / ${t.zh ? 'Z' + t.id.slice(2) : String(i + 1).padStart(2, '0')} · ${t.tag} · ${t.slides}</p>
+      <p class="crumb"><a href="#/">Feladatok</a> / ${t.hzTask ? t.id.toUpperCase() : t.zh ? 'Z' + t.id.slice(2) : String(i + 1).padStart(2, '0')} · ${t.tag} · ${t.slides}</p>
       <h1>${t.title}</h1>
       <div class="statement"><span class="hand">Feladat</span><p>${stmtHTML(t)}</p></div>
       ${t.notes ? `<ul class="notes">${t.notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -432,6 +518,7 @@ function renderGen() {
     <div class="gen-ctrl">
       <div class="seg" role="group" aria-label="Változók száma">${[2, 3, 4].map(k => `<button data-n="${k}" aria-pressed="${st.n === k}">${k} változó</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Megvalósítás"><button data-st="nand" aria-pressed="${st.style === 'nand'}">NAND</button><button data-st="andor" aria-pressed="${st.style === 'andor'}">ÉS–VAGY</button><button data-st="mux" aria-pressed="${st.style === 'mux'}" ${st.n > 3 ? 'disabled' : ''}>MUX 4-1</button></div>
+      <button class="btn tgl" id="hzTgl" aria-pressed="${!!st.hz}">Hazárd-vizsgálat: ${st.hz ? 'BE' : 'KI'}</button>
       <button class="btn" id="rnd">Véletlen feladat</button><button class="btn" id="clr">Törlés</button>
     </div>
     <form class="expr-in" id="exprForm" autocomplete="off">
@@ -468,11 +555,13 @@ function renderGen() {
   $$('[data-n]').forEach(b => b.onclick = () => { dropExpr(); st.n = +b.dataset.n; const max = 1 << st.n; st.ones = st.ones.filter(m => m < max); st.dc = st.dc.filter(m => m < max); if (st.n > 3 && st.style === 'mux') st.style = 'nand'; save(); ed(); $('#sol').hidden = true; });
   $$('[data-st]').forEach(b => b.onclick = () => { st.style = b.dataset.st; save(); ed(); if (!$('#sol').hidden) show(); });
   $('#rnd').onclick = () => { dropExpr(); for (let tries = 0; tries < 50; tries++) { const max = 1 << st.n; st.ones = []; st.dc = []; for (let m = 0; m < max; m++) { const r = Math.random(); if (r < .42) st.ones.push(m); else if (st.n === 4 && r < .52) st.dc.push(m); } const cov = L.minimize(st.n, st.ones, st.dc).cover; if (st.ones.length >= 2 && cov.length >= 2 && cov.length <= 4 && cov.every(t => /[01]/.test(t))) break; } save(); ed(); $('#sol').hidden = true; };
+  $('#hzTgl').onclick = () => { st.hz = !st.hz; save(); const b = $('#hzTgl'); b.setAttribute('aria-pressed', st.hz); b.textContent = 'Hazárd-vizsgálat: ' + (st.hz ? 'BE' : 'KI'); if (!$('#sol').hidden) show(); };
   $('#clr').onclick = () => { dropExpr(); st.ones = []; st.dc = []; save(); ed(); $('#sol').hidden = true; };
   const show = () => {
     if (!st.ones.length) { $('#sol').hidden = false; $('#sol').innerHTML = '<p class="warn">Jelölj be legalább egy 1-est a táblán.</p>'; return; }
     const task = { id: 'sajat', file: 'sajat_feladat', vars: vars(), outputs: [{ name: 'F', ones: [...st.ones], dc: [...st.dc] }], style: st.style, showMinterm: true };
     if (st.expr) task.expr = st.expr;
+    if (st.hz && st.style !== 'mux') task.hazardCheck = true;
     if (st.style === 'mux') {
       const sel = vars().slice(0, 2), n = st.n;
       // 3 változónál: a C a 3. változó kerül az adatbemenetekre (0, 1, C, C̅)

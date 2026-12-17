@@ -128,3 +128,37 @@ window.TASKS = [
     ])
   );
 })();
+
+/* ZH-típusú hazárd-feladatok: statikus hazárd keresése K-táblán és kiküszöbölése redundáns taggal */
+(function () {
+  const L = window.Logic;
+  const STMT = 'Adott a következő logikai függvény: {expr}. Határozza meg a legegyszerűbb alakját Karnaugh-tábla segítségével! Vizsgálja meg, van-e a kétszintű (ÉS–VAGY) megvalósításban statikus hazárd; ha igen, adja meg, melyik bemenetváltozásnál lép fel, és valósítsa meg a hálózatot hazárdmentesen! A bemenetek sorrendje: {order} (MSB!)';
+  const hz = (id, title, expr, notes) => {
+    const r = L.fromExpr(expr);
+    return { id, zh: true, hzTask: true, hazardCheck: true, slides: '53–59. dia', tag: 'ZH-típus: hazárd', title, expr,
+      statement: STMT.replace('{order}', r.vars.join(',')), vars: r.vars, outputs: [{ name: 'Q', ones: r.ones, dc: [] }], style: 'andor', notes };
+  };
+  window.TASKS.push(
+    hz('hz1', 'Hazárd a ZH-feladatban: Q = AB̅ + A̅C̅', "AB' + A'C'", [
+      'Ez a ZH-feladat (Z1) eredménye. A 0-s (000) és 4-es (100) cella szomszédos (csak A-ban térnek el – a tábla két szélén vannak!), de az egyik az A̅C̅, a másik az AB̅ hurokban van.',
+      'ABC = 100 → 000 váltásnál Q-nak 1-ben kellene maradnia, de rövid 0 tüske jelenik meg. Megoldás: a B̅C̅ hurok (0, 4) hozzáadása. Hazárdmentesen: Q = AB̅ + A̅C̅ + B̅C̅.',
+      'Érdekes: a Z1-ben a B̅C̅ „redundáns prímimplikáns” volt – hazárdmentes tervezésnél pont erre van szükség.'
+    ]),
+    hz('hz2', 'Q = A̅C + BC̅ – C változásánál', "A'C + BC'", [
+      'A 2-es (010) és 3-as (011) cella szomszédos, csak C-ben térnek el, de külön hurokban vannak (BC̅, illetve A̅C).',
+      'Kritikus átmenet: ABC = 011 ↔ 010. A plusz tag: A̅B (2, 3). Hazárdmentesen: Q = A̅C + BC̅ + A̅B.'
+    ]),
+    hz('hz3', 'Q = AB + A̅C (konszenzus-tétel)', "AB + A'C", [
+      'Klasszikus eset: a 3-as (011) és 7-es (111) cella csak A-ban tér el. A javító tag a két tag „konszenzusa”: AB + A̅C → BC.',
+      'Konszenzus-tétel: AB + A̅C + BC = AB + A̅C. A BC tehát logikailag felesleges, de pont ez tünteti el a hazárdot.'
+    ]),
+    hz('hz4', 'Négyváltozós: Q = A̅C̅ + AB + BD', "A'C' + AB + BD", [
+      'Négy változónál ugyanígy: keresd a szomszédos, de külön hurokban lévő 1-eseket. A 4-es (0100) és a 12-es (1100) cella csak A-ban tér el: az egyik az A̅C̅, a másik az AB hurokban van, közös hurok nincs.',
+      'Plusz tag: BC̅ (4, 5, 12, 13). A többi szomszédos pár (pl. 5–13, 13–15) már közös hurokban van.'
+    ]),
+    hz('hz5', 'Van-e hazárd? Q = BC̅ + B̅C', "BC' + B'C", [
+      'Nem minden hálózat hazárdos! Itt a két hurok (B̅C: 1, 5 és BC̅: 2, 6) között nincs szomszédos 1-es pár, így egyetlen bemenet változásakor sem lesz tüske.',
+      'Ha viszont B és C egyszerre változik (pl. 01 → 10), az funkcionális hazárd: azt redundáns tag nem szünteti meg.'
+    ])
+  );
+})();
