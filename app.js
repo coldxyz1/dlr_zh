@@ -99,6 +99,8 @@ function renderSolution(task, host, opts = {}) {
     const { n, outs } = S, vars = task.vars;
     const isMux = st.style === 'mux', isNand = st.style === 'nand';
     const steps = [];
+    // 0. képletből (ZH-típus)
+    if (task.expr) steps.push(['Képletből igazságtábla (behelyettesítés)', exprHTML(task)]);
     // 1. igazságtábla
     let tt = `<div class="tt-wrap"><table class="tt"><thead><tr><th class="idx">#</th>${vars.map(v => `<th>${v}</th>`).join('')}${outs.map(o => `<th class="o">${o.name}</th>`).join('')}</tr></thead><tbody>`;
     for (let m = 0; m < (1 << n); m++) {
@@ -209,6 +211,29 @@ function renderSolution(task, host, opts = {}) {
     $$('[data-haz]', host).forEach(el => el.innerHTML = timingSVG(task, el.dataset.haz === 'fix'));
   };
   draw();
+}
+
+/* képlet → mintermek: tagonként */
+function exprHTML(task) {
+  const r = L.fromExpr(task.expr), vars = r.vars, n = r.n, oname = task.outputs[0].name;
+  const subset = (a, b) => a.length && a.every(x => b.includes(x));
+  const rows = r.terms.map((t, k) => {
+    let how;
+    if (t.product === 'zero') how = 'ellentmondó szorzat (pl. A·A̅), mindig 0';
+    else if (t.product) {
+      const fixed = [...t.product].map((c, i) => c === '-' ? null : `${vars[i]} = ${c}`).filter(Boolean).join(', ');
+      const free = [...t.product].map((c, i) => c === '-' ? vars[i] : null).filter(Boolean);
+      how = `1, ha ${fixed}${free.length ? `; ${free.join(', ')} bármi → ${t.ms.length} sor` : ' → 1 sor'}`;
+    } else how = 'nem egyszerű szorzat: soronként kiértékelve (vagy előbb De Morgan)';
+    const absorbed = r.terms.some((u, j) => j !== k && subset(t.ms, u.ms) && (u.ms.length > t.ms.length || j < k));
+    return `<tr><td class="f">${t.html}</td><td>${how}</td><td class="o">${t.ms.map(m => `${m}<sub>${L.bits(m, n)}</sub>`).join(', ') || '–'}${absorbed ? ' <span class="badge">elnyelt</span>' : ''}</td></tr>`;
+  }).join('');
+  return `<p class="formula big"><b>${oname}</b> = ${r.html}</p>
+    <p>Nézd meg tagonként, <b>melyik sorban (bemeneti kombinációban) lesz 1</b>. Egy szorzattag akkor 1, ha minden betűje 1: a ponált változó 1, a felülvonásos (negált) változó 0 kell legyen. Ami a tagból hiányzik, az bármi lehet, ezért egy hiányzó változó 2, két hiányzó 4 sort jelent. A ${vars.join(',')} sorrendben ${vars[0]} az MSB: a sor sorszáma = ${vars.map((v, i) => `${1 << (n - 1 - i)}·${v}`).join(' + ')}.</p>
+    <div class="tt-wrap"><table class="tt expr-t"><thead><tr><th>tag</th><th>mikor 1?</th><th class="o">mintermek (${vars.join('')})</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p>A VAGY miatt ${oname} ott 1, ahol <b>legalább egy</b> tag 1 – a halmazok uniója:</p>
+    <p class="formula"><b>${oname}</b>(1) = (${task.outputs[0].ones.join(', ')})</p>
+    ${r.terms.some((t, k) => r.terms.some((u, j) => j !== k && subset(t.ms, u.ms))) ? '<p class="hint">„Elnyelt” tag: minden mintermje benne van egy másik tagban, ezért elhagyható (elnyelési szabály: X + XY = X). Ezt a K-tábla magától kiszűri.</p>' : ''}`;
 }
 
 function quineHTML(task, o, vars) {
@@ -329,7 +354,7 @@ function renderHome() {
       <div class="hero-txt">
         <h1>Rajzold le papíron,<br>aztán építsd meg <span class="nowrap">DSCH-ban.</span></h1>
         <p class="lead">A kombinációs hálózatok gyakorlati ZH-feladatai (1–66. dia) lépésről lépésre: igazságtábla → Karnaugh-tábla → egyszerűsítés → NAND-alak → kapuszintű rajz → DSCH 3.5 → ellenőrzés. Minden feladathoz letölthető, kész <code>.sch</code> fájl.</p>
-        <div class="hero-cta"><a class="btn main" href="#/feladat/${window.TASKS[1].id}">Kezdd a 34. diás feladattal</a><a class="btn" href="#/gyakorlo">Saját függvény megoldása</a></div>
+        <div class="hero-cta"><a class="btn main" href="#/feladat/zh1">Kezdd a ZH-feladattal</a><a class="btn" href="#/gyakorlo">Saját függvény megoldása</a></div>
       </div>
       <div class="hero-demo" aria-label="Élő bemutató: F = A̅B + AC̅ NAND kapukkal">
         <div class="demo-cap"><span class="hand">élő szimuláció</span><span class="mono" id="demoRow"></span></div>
@@ -338,9 +363,16 @@ function renderHome() {
       </div>
     </section>
     <section class="tasks-sec">
+      <h2>ZH-típusú feladatok: képletből kapuáramkör</h2>
+      <p class="sub">Ilyen lesz a ZH: adott egy algebrai alak (pl. Q = AB̅ + A̅C̅ + AB̅C̅) → igazságtábla → Karnaugh-tábla → legegyszerűbb alak → kapuszintű rajz. Az első a kiadott feladatlap.</p>
+      <div class="cards">${window.TASKS.map((t, i) => t.zh ? `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">Z${t.id.slice(2)}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span><span class="card-f">${t.vars.length} változó · ${t.outputs[0].name}(1) = (${t.outputs[0].ones.join(', ')})</span></a>` : '').join('')}
+        <a class="card spot gen" href="#/gyakorlo"><span class="card-n">+</span><span class="card-tag">Gyakorló</span><span class="card-t">Saját képlet beírása</span><span class="card-f">Írd be a ZH-n kapott függvényt (pl. AB' + A'C'), és lépésenként megoldja</span></a>
+      </div>
+    </section>
+    <section class="tasks-sec">
       <h2>Feladatok a diákból</h2>
       <p class="sub">Mind a nyolc a diák mintapéldája, ZH-feladatként megfogalmazva. Sorrendben egymásra épülnek.</p>
-      <div class="cards">${window.TASKS.map((t, i) => `<a class="card spot" href="#/feladat/${t.id}"><span class="card-n">${String(i + 1).padStart(2, '0')}</span><span class="card-tag">${t.tag} · ${t.slides}</span><span class="card-t">${t.title}</span><span class="card-f">${t.outputs.map(o => `${o.name}(1) = (${o.ones.join(', ')})${o.dc && o.dc.length ? ` – (${o.dc.join(', ')})` : ''}`).join('<br>')}</span></a>`).join('')}
+      <div class="cards">${window.TASKS.filter(t => !t.zh).map((t, i) => `<a class="card spot" href="#/feladat/${t.id}"><span class="card-n">${String(i + 1).padStart(2, '0')}</span><span class="card-tag">${t.tag} · ${t.slides}</span><span class="card-t">${t.title}</span><span class="card-f">${t.outputs.map(o => `${o.name}(1) = (${o.ones.join(', ')})${o.dc && o.dc.length ? ` – (${o.dc.join(', ')})` : ''}`).join('<br>')}</span></a>`).join('')}
         <a class="card spot gen" href="#/gyakorlo"><span class="card-n">+</span><span class="card-tag">Gyakorló</span><span class="card-t">Saját feladat: kattintsd be a K-táblát</span><span class="card-f">2–4 változó, közömbösök, NAND / ÉS–VAGY / MUX, véletlen feladat</span></a>
         <a class="card spot cheat" href="#/puska"><span class="card-n">!</span><span class="card-tag">Összefoglaló</span><span class="card-t">ZH-puska: a 4 lépés és a DSCH kezelése</span><span class="card-f">Tipikus hibák, jelölések, gyorsbillentyűk</span></a>
       </div>
@@ -374,13 +406,14 @@ function spotlight(root) {
   wrap.addEventListener('pointermove', e => $$('.spot', wrap).forEach(c => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }));
 }
 
+const stmtHTML = t => t.expr ? esc(t.statement).replace('{expr}', `<span class="formula-in">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span>`) : esc(t.statement);
 function renderTaskView(t) {
   const i = window.TASKS.indexOf(t), prev = window.TASKS[i - 1], next = window.TASKS[i + 1];
   $('#view').innerHTML = `<article class="task">
     <header class="task-head">
-      <p class="crumb"><a href="#/">Feladatok</a> / ${String(i + 1).padStart(2, '0')} · ${t.tag} · ${t.slides}</p>
+      <p class="crumb"><a href="#/">Feladatok</a> / ${t.zh ? 'Z' + t.id.slice(2) : String(i + 1).padStart(2, '0')} · ${t.tag} · ${t.slides}</p>
       <h1>${t.title}</h1>
-      <div class="statement"><span class="hand">Feladat</span><p>${esc(t.statement)}</p></div>
+      <div class="statement"><span class="hand">Feladat</span><p>${stmtHTML(t)}</p></div>
       ${t.notes ? `<ul class="notes">${t.notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     </header>
     <div id="sol"></div>
@@ -401,25 +434,44 @@ function renderGen() {
       <div class="seg" role="group" aria-label="Megvalósítás"><button data-st="nand" aria-pressed="${st.style === 'nand'}">NAND</button><button data-st="andor" aria-pressed="${st.style === 'andor'}">ÉS–VAGY</button><button data-st="mux" aria-pressed="${st.style === 'mux'}" ${st.n > 3 ? 'disabled' : ''}>MUX 4-1</button></div>
       <button class="btn" id="rnd">Véletlen feladat</button><button class="btn" id="clr">Törlés</button>
     </div>
+    <form class="expr-in" id="exprForm" autocomplete="off">
+      <label for="exprIn"><span class="hand">ZH-képlet</span> F =</label>
+      <input id="exprIn" spellcheck="false" placeholder="pl. AB' + A'C' + AB'C'" value="${esc(st.expr || '')}">
+      <button class="btn main" type="submit">Beolvas és megold</button>
+      <p class="hint">Tagadás: <code>A'</code> vagy <code>!A</code> · egész tag tagadása: <code>(AC)'</code> · ÉS: egymás mellé írás vagy <code>*</code> · VAGY: <code>+</code>. Változók: A, B, C, D (A az MSB).</p>
+      <p class="warn" id="exprErr" hidden></p>
+    </form>
     <div class="gen-edit"><div id="edKm"></div><div class="gen-spec"><p class="formula" id="spec"></p><button class="btn main" id="solveBtn">Megoldás lépésenként ↓</button><p class="hint">Tipp: előbb próbáld megoldani papíron, csak utána nyisd ki!</p></div></div>
     <div id="sol" hidden></div></article>`;
   const vars = () => L.VARS.slice(0, st.n);
   const save = () => store.set('dlr_gen', st);
+  const dropExpr = () => { if (st.expr) { delete st.expr; $('#exprIn').value = ''; } };
+  $('#exprForm').onsubmit = e => {
+    e.preventDefault();
+    const val = $('#exprIn').value.trim(), err = $('#exprErr');
+    try {
+      const r = L.fromExpr(val);
+      st.n = r.n; st.ones = r.ones; st.dc = []; st.expr = val; err.hidden = true;
+      if (st.n > 3 && st.style === 'mux') st.style = 'nand';
+      save(); ed(); show();
+    } catch (x) { err.hidden = false; err.textContent = 'Nem értem a képletet: ' + x.message; }
+  };
   const ed = () => {
     const out = { name: 'F', ones: st.ones, dc: st.dc };
     $('#edKm').innerHTML = kmapSVG(st.n, vars(), out, [], { uid: 'ed', showZeros: false });
-    $$('#edKm .km-cell').forEach(c => { c.style.cursor = 'pointer'; c.onclick = () => { const m = +c.dataset.m; if (st.ones.includes(m)) { st.ones = st.ones.filter(x => x !== m); st.dc.push(m); } else if (st.dc.includes(m)) st.dc = st.dc.filter(x => x !== m); else st.ones.push(m); st.ones.sort((a, b) => a - b); st.dc.sort((a, b) => a - b); save(); ed(); $('#sol').hidden = true; }; });
+    $$('#edKm .km-cell').forEach(c => { c.style.cursor = 'pointer'; c.onclick = () => { const m = +c.dataset.m; if (st.ones.includes(m)) { st.ones = st.ones.filter(x => x !== m); st.dc.push(m); } else if (st.dc.includes(m)) st.dc = st.dc.filter(x => x !== m); else st.ones.push(m); dropExpr(); st.ones.sort((a, b) => a - b); st.dc.sort((a, b) => a - b); save(); ed(); $('#sol').hidden = true; }; });
     $('#spec').innerHTML = `F(1) = (${st.ones.join(', ') || '–'})${st.dc.length ? `<br>F(–) = (${st.dc.join(', ')})` : ''}<br><span class="hint">sorrend: ${vars().join('')} (${vars()[0]} az MSB)</span>`;
     $$('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === st.n));
     $$('[data-st]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.st === st.style); if (b.dataset.st === 'mux') b.disabled = st.n > 3; });
   };
-  $$('[data-n]').forEach(b => b.onclick = () => { st.n = +b.dataset.n; const max = 1 << st.n; st.ones = st.ones.filter(m => m < max); st.dc = st.dc.filter(m => m < max); if (st.n > 3 && st.style === 'mux') st.style = 'nand'; save(); ed(); $('#sol').hidden = true; });
+  $$('[data-n]').forEach(b => b.onclick = () => { dropExpr(); st.n = +b.dataset.n; const max = 1 << st.n; st.ones = st.ones.filter(m => m < max); st.dc = st.dc.filter(m => m < max); if (st.n > 3 && st.style === 'mux') st.style = 'nand'; save(); ed(); $('#sol').hidden = true; });
   $$('[data-st]').forEach(b => b.onclick = () => { st.style = b.dataset.st; save(); ed(); if (!$('#sol').hidden) show(); });
-  $('#rnd').onclick = () => { for (let tries = 0; tries < 50; tries++) { const max = 1 << st.n; st.ones = []; st.dc = []; for (let m = 0; m < max; m++) { const r = Math.random(); if (r < .42) st.ones.push(m); else if (st.n === 4 && r < .52) st.dc.push(m); } const cov = L.minimize(st.n, st.ones, st.dc).cover; if (st.ones.length >= 2 && cov.length >= 2 && cov.length <= 4 && cov.every(t => /[01]/.test(t))) break; } save(); ed(); $('#sol').hidden = true; };
-  $('#clr').onclick = () => { st.ones = []; st.dc = []; save(); ed(); $('#sol').hidden = true; };
+  $('#rnd').onclick = () => { dropExpr(); for (let tries = 0; tries < 50; tries++) { const max = 1 << st.n; st.ones = []; st.dc = []; for (let m = 0; m < max; m++) { const r = Math.random(); if (r < .42) st.ones.push(m); else if (st.n === 4 && r < .52) st.dc.push(m); } const cov = L.minimize(st.n, st.ones, st.dc).cover; if (st.ones.length >= 2 && cov.length >= 2 && cov.length <= 4 && cov.every(t => /[01]/.test(t))) break; } save(); ed(); $('#sol').hidden = true; };
+  $('#clr').onclick = () => { dropExpr(); st.ones = []; st.dc = []; save(); ed(); $('#sol').hidden = true; };
   const show = () => {
     if (!st.ones.length) { $('#sol').hidden = false; $('#sol').innerHTML = '<p class="warn">Jelölj be legalább egy 1-est a táblán.</p>'; return; }
     const task = { id: 'sajat', file: 'sajat_feladat', vars: vars(), outputs: [{ name: 'F', ones: [...st.ones], dc: [...st.dc] }], style: st.style, showMinterm: true };
+    if (st.expr) task.expr = st.expr;
     if (st.style === 'mux') {
       const sel = vars().slice(0, 2), n = st.n;
       // 3 változónál: a C a 3. változó kerül az adatbemenetekre (0, 1, C, C̅)

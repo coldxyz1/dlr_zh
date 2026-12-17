@@ -85,3 +85,46 @@ window.TASKS = [
     ]
   }
 ];
+
+/* ZH-típusú feladatok: algebrai alakból igazságtábla → K-tábla → legegyszerűbb alak → kapuszintű realizáció
+   (a ZH-n kapott feladatlap mintájára). Az 1-esek a képletből számolódnak. */
+(function () {
+  const L = window.Logic;
+  const STMT = 'Adott a következő logikai függvény: {expr}. Írja fel az igazságtáblázatát, majd határozza meg a logikai függvény legegyszerűbb alakját Karnaugh-tábla segítségével, és valósítsa meg logikai kapuszintű áramköri realizációval! A mintermek kódértékeit a bemenetek {order} sorrendjében kell értelmezni (MSB!)';
+  const zh = (id, title, expr, notes, extra = {}) => {
+    const r = L.fromExpr(expr);
+    return Object.assign({
+      id, zh: true, slides: 'ZH-minta', tag: 'ZH-típus: képletből', title, expr,
+      statement: STMT.replace('{order}', r.vars.join(',')),
+      vars: r.vars, outputs: [{ name: 'Q', ones: r.ones, dc: [] }], style: 'andor', showMinterm: true, notes
+    }, extra);
+  };
+  window.TASKS.push(
+    zh('zh1', 'Q = AB̅ + A̅C̅ + AB̅C̅ (a ZH-feladatlap)', "AB' + A'C' + AB'C'", [
+      'Ez a ZH-n kiadott feladat. Az AB̅C̅ tag felesleges: minden mintermje (4) benne van az AB̅ tagban (elnyelés: AB̅ + AB̅C̅ = AB̅). Ezért elég Q = AB̅ + A̅C̅, ami két ÉS és egy VAGY kapu (+ inverterek).',
+      'Gyakori hiba: a 6-os cella (ABC = 110) NEM 1-es! A = 1, B = 1 mellett AB̅ = 0, A̅C̅ = 0 és AB̅C̅ = 0. Mindig soronként helyettesíts be, ha bizonytalan vagy.',
+      'A B̅C̅ (0, 4) is prímimplikáns, de redundáns: a 0-t az A̅C̅, a 4-et az AB̅ már lefedi.',
+      "Figyelj a felülvonásra! Ha a vonal az egész AC fölött egyben fut (az AC szorzat tagadása, NAND), akkor az más függvény: AB' + (AC)' + AB'C' csak a 7-es sorban 0, vagyis Q = A̅ + B̅ + C̅ (egyetlen 3 bemenetű NAND). Itt két külön vonal van: A̅·C̅. (A Saját feladat oldalon mindkettőt beírhatod.)"
+    ]),
+    zh('zh2', 'Q = A̅B + ABC̅ + A̅BC', "A'B + ABC' + A'BC", [
+      'Az A̅BC tagot az A̅B elnyeli (3-as minterm mindkettőben benne van), az ABC̅ (6) pedig a 2-essel összevonható: BC̅.',
+      'Eredmény: Q = A̅B + BC̅.'
+    ]),
+    zh('zh3', 'Q = A̅B̅C + BC̅ + AB̅C + ABC̅', "A'B'C + BC' + AB'C + ABC'", [
+      'A̅B̅C + AB̅C = B̅C (az A kiesik, mert mindkét értékével szerepel), BC̅ + ABC̅ = BC̅ (elnyelés).',
+      'Az eredmény Q = BC̅ + B̅C, ami a B és C KIZÁRÓ VAGY (EXOR) kapcsolata – az A-tól nem függ!'
+    ]),
+    zh('zh4', "Tagadott összeggel: Q = (A + B)' + AB̅C", "(A+B)' + AB'C", [
+      'Ha a felülvonás egy egész összeg fölött van, előbb bontsd ki De Morgannal: (A + B)\' = A̅·B̅. Így Q = A̅B̅ + AB̅C.',
+      'A K-táblán: A̅B̅ = 0, 1 mintermek, AB̅C = 5. Az 1-es és 5-ös összevonható: B̅C. Eredmény: Q = A̅B̅ + B̅C.'
+    ]),
+    zh('zh5', 'Négyváltozós: Q = AB̅D + A̅BC̅ + ABD + A̅B̅C̅D̅ + BC̅D', "AB'D + A'BC' + ABD + A'B'C'D' + BC'D", [
+      'Négy változónál ugyanígy: minden tag annyi mintermet fed le, ahány változó hiányzik belőle (1 hiányzik → 2, 2 hiányzik → 4 minterm).',
+      'AB̅D + ABD = AD (9, 11, 13, 15). A BC̅D (5, 13) felesleges. Eredmény: Q = AD + A̅BC̅ + A̅C̅D̅.'
+    ]),
+    zh('zh6', 'Négyváltozós: Q = A̅BD̅ + ABD̅ + AB̅C + A̅B̅C + B̅CD̅', "A'BD' + ABD' + AB'C + A'B'C + B'CD'", [
+      'A̅BD̅ + ABD̅ = BD̅ (4, 6, 12, 14), AB̅C + A̅B̅C = B̅C (2, 3, 10, 11). A B̅CD̅ (2, 10) mindkettő benne van a B̅C-ben.',
+      'Eredmény: Q = BD̅ + B̅C – öt tagból kettő maradt.'
+    ])
+  );
+})();

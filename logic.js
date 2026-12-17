@@ -134,5 +134,89 @@
   }
   function termText(t, vars = VARS) { return [...t].map((c, i) => c === '-' ? '' : (c === '1' ? vars[i] : vars[i] + '̅')).join('') || '1'; }
 
-  G.Logic = { VARS, bits, covers, litCount, termMinterms, minimize, primeImplicants, staticHazards, hazardFix, kmapLayout, termRects, termHTML, sopHTML, nandHTML, mintermHTML, termText, termOrder };
+  /* ---------- képlet (algebrai alak) beolvasása ----------
+     Írásmód: AB' + A'C' + AB'C'   vagy  A·!B + ~A~C   vagy  (AC)' (= a teljes AC szorzat tagadása, NAND)
+     Tagadás: utótag ' vagy ’ vagy felülvonás-karakter (A̅), előtag ! ~ ¬ ; ÉS: egymás mellé írás, · * & ; VAGY: + | */
+  function parseExpr(src) {
+    const s = String(src).normalize('NFD').replace(/\s+/g, '');
+    let i = 0;
+    const peek = () => s[i];
+    const isNegPost = c => c === "'" || c === '’' || c === '\u0305' || c === '\u0304' || c === '`';
+    const fail = msg => { throw new Error(msg + (i < s.length ? ` (a(z) ${i + 1}. karakternél: „${s[i]}”)` : '')); };
+    function expr() { const t = [term()]; while (peek() === '+' || peek() === '|') { i++; t.push(term()); } return t.length === 1 ? t[0] : { op: 'or', a: t }; }
+    function term() {
+      const f = [factor()];
+      for (;;) {
+        const c = peek();
+        if (c === '·' || c === '*' || c === '&' || c === '.' || c === '⋅') { i++; f.push(factor()); }
+        else if (c && /[A-Da-d01(!~¬]/.test(c)) f.push(factor());
+        else break;
+      }
+      return f.length === 1 ? f[0] : { op: 'and', a: f };
+    }
+    function factor() {
+      let neg = 0;
+      while (peek() === '!' || peek() === '~' || peek() === '¬') { i++; neg++; }
+      let node;
+      const c = peek();
+      if (c === '(') { i++; node = expr(); if (peek() !== ')') fail('Hiányzó záró zárójel'); i++; node = { op: 'grp', a: [node] }; }
+      else if (c && /[A-Da-d]/.test(c)) { i++; node = { op: 'var', v: c.toUpperCase() }; }
+      else if (c === '0' || c === '1') { i++; node = { op: 'const', v: +c }; }
+      else fail(c ? 'Váratlan karakter' : 'A képlet idő előtt véget ért');
+      while (isNegPost(peek())) { i++; neg++; }
+      for (let k = 0; k < neg; k++) node = { op: 'not', a: [node] };
+      return node;
+    }
+    if (!s) throw new Error('Üres képlet');
+    const ast = expr();
+    if (i < s.length) fail('Nem értelmezhető rész');
+    return ast;
+  }
+  function usedVars(ast, set = new Set()) { if (ast.op === 'var') set.add(ast.v); (ast.a || []).forEach(x => usedVars(x, set)); return set; }
+  function evalAst(ast, env) {
+    switch (ast.op) {
+      case 'var': return env[ast.v]; case 'const': return ast.v; case 'grp': return evalAst(ast.a[0], env);
+      case 'not': return 1 - evalAst(ast.a[0], env);
+      case 'and': return ast.a.every(x => evalAst(x, env)) ? 1 : 0;
+      case 'or': return ast.a.some(x => evalAst(x, env)) ? 1 : 0;
+    }
+  }
+  const stripGrp = a => a.op === 'grp' ? stripGrp(a.a[0]) : a;
+  function astHTML(ast, top = true) {
+    switch (ast.op) {
+      case 'var': return `<i>${ast.v}</i>`;
+      case 'const': return String(ast.v);
+      case 'grp': return `(${astHTML(ast.a[0], false)})`;
+      case 'not': { const x = stripGrp(ast.a[0]); return x.op === 'var' ? `<i class="nb">${x.v}</i>` : `<span class="ov">${astHTML(x, false)}</span>`; }
+      case 'and': return ast.a.map(x => astHTML(x, false)).join('');
+      case 'or': return top ? ast.a.map(x => astHTML(x, false)).join(' + ') : ast.a.map(x => astHTML(x, false)).join(' + ');
+    }
+  }
+  // szorzat-e (csak változók és tagadott változók ÉS-e)? ha igen: term-string
+  function asProductTerm(ast, vars) {
+    const t = vars.map(() => '-');
+    const lits = ast.op === 'and' ? ast.a : [ast];
+    for (const l of lits) {
+      let x = stripGrp(l), neg = false;
+      if (x.op === 'not' && stripGrp(x.a[0]).op === 'var') { neg = true; x = stripGrp(x.a[0]); }
+      if (x.op !== 'var') return null;
+      const k = vars.indexOf(x.v), want = neg ? '0' : '1';
+      if (t[k] !== '-' && t[k] !== want) return 'zero';
+      t[k] = want;
+    }
+    return t.join('');
+  }
+  // képletből: változók, 1-esek, és tagonkénti bontás
+  function fromExpr(src, minVars = 2) {
+    const ast = parseExpr(src);
+    const used = usedVars(ast);
+    let n = Math.max(minVars, ...[...used].map(v => VARS.indexOf(v) + 1));
+    const vars = VARS.slice(0, n);
+    const top = stripGrp(ast).op === 'or' ? stripGrp(ast).a : [ast];
+    const mt = node => { const r = []; for (let m = 0; m < (1 << n); m++) { const env = {}; vars.forEach((v, k) => env[v] = (m >> (n - 1 - k)) & 1); if (evalAst(node, env)) r.push(m); } return r; };
+    const terms = top.map(node => ({ html: astHTML(node), product: asProductTerm(node, vars), ms: mt(node) }));
+    return { ast, vars, n, ones: mt(ast), terms, html: astHTML(ast) };
+  }
+
+  G.Logic = { parseExpr, fromExpr, astHTML, VARS, bits, covers, litCount, termMinterms, minimize, primeImplicants, staticHazards, hazardFix, kmapLayout, termRects, termHTML, sopHTML, nandHTML, mintermHTML, termText, termOrder };
 })(typeof window !== 'undefined' ? window : globalThis);

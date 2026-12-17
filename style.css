@@ -250,3 +250,22 @@ code,.mono{font-family:var(--mono);font-size:.9em}
 .circ-host .circ{max-width:100%;height:auto}
 @media (max-width:700px){.circ-host:not(.hero-demo .circ-host) .circ{max-width:none;width:640px}}
 .circ{overflow:visible}.circ-host{padding-right:28px}
+/* ZH-típus: képlet */
+.formula-in{font-family:var(--mono);white-space:nowrap;padding:0 4px;background:rgba(226,59,46,.08);border-radius:4px}
+.formula-in i,.card-t i,.expr-t i{font-style:normal}
+.card.zh{border-color:var(--one)}
+.card.zh .card-n{color:var(--one)}
+.card.zh .card-t{font-family:var(--mono);font-size:1rem;line-height:1.9}
+.expr-t td{text-align:left;white-space:normal}
+.expr-t td.f{font-size:1.02rem;white-space:nowrap;line-height:2}
+.expr-t td.o{color:var(--one);font-weight:700}
+.expr-t sub{font-size:.68em;color:var(--ink-2);font-weight:400;margin-left:1px}
+.expr-in{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;margin:0 0 18px;padding:14px 16px;border:1.5px solid var(--ink);border-radius:12px;background:var(--paper-2);box-shadow:4px 4px 0 var(--ink)}
+.expr-in label{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.expr-in label .hand{margin-right:6px}
+.expr-in input{font:500 1.05rem var(--mono);padding:9px 12px;border:1.5px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);min-width:0}
+.expr-in input:focus{outline:3px solid rgba(226,59,46,.35);outline-offset:1px}
+.expr-in .hint,.expr-in .warn{grid-column:1/-1;margin:0}
+@media (max-width:640px){.expr-in{grid-template-columns:1fr}.expr-in .btn{width:100%}}
+.nb + .nb{margin-left:.14em}
+@media (max-width:640px){.expr-t{font-size:.78rem}.expr-t th,.expr-t td{padding:3px 6px}}
