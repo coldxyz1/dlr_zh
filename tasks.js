@@ -164,7 +164,7 @@ window.TASKS = [
         '„A bemenetek EXNOR relációja teljesül” = mind a négy bemenet egyforma: vagy mind 1 (ABCD → 15-ös minterm), vagy mind 0 (A̅B̅C̅D̅ = (A+B+C+D)̅ → 0-s minterm). Ezért a közömbösök: 0, 3, 5, 7, 9, 14, 15. Ezt ne felejtsd ki!',
         'Minimális lefedés a közömbösökkel: B̅D (1, 3, 9, 11 – a tábla két szélén, körbefordulva) és BC (6, 7, 14, 15). Y = B̅D + BC.',
         'Hazárd: a hurokba bevont közömbösök (3, 7, 11, 15 …) a kész hálózatban 1-et adnak, ezért a 3–7 és a 11–15 szomszédos párok két különböző hurok határán vannak → statikus hazárd. Egyetlen plusz hurok mindkettőt lefedi: CD (3, 7, 11, 15). A hivatalos megoldás is így rajzolja: Y = B̅D + BC + CD.',
-        'NAND-dal: Y = ((B̅D)̅ · (BC)̅ · (CD)̅)̅ → három 2 bemenetű NAND + egy 3 bemenetű NAND a kimeneten, a B̅-hoz egy inverter (= NAND, összekötött bemenetekkel). Összesen 5 kapu.'
+        'NAND-dal: Y = ((B̅D)̅ · (BC)̅ · (CD)̅)̅ → három 2 bemenetű NAND + egy 3 bemenetű NAND a kimeneten, a B̅-hoz egy inverter. Az A nem szerepel a függvényben, ezért nincs rá gomb – a hivatalos megoldás is csak B, C, D bemenetet rajzol: Y = CD + BC + B̅D = ((CD)̅ · (BC)̅ · (B̅D)̅)̅.'
       ] },
     hz('hz5', 'Van-e hazárd? Q = BC̅ + B̅C', "BC' + B'C", [
       'Nem minden hálózat hazárdos! Itt a két hurok (B̅C: 1, 5 és BC̅: 2, 6) között nincs szomszédos 1-es pár, így egyetlen bemenet változásakor sem lesz tüske.',

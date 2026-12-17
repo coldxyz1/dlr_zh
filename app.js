@@ -49,7 +49,13 @@ function solve(task, style) {
       const consts = outs.filter(o => !o.final.length || o.final.some(t => !/[01]/.test(t)));
       if (consts.length) err = 'A függvény konstans (mindig 0 vagy mindig 1), ehhez nem kell kapu.';
       else if (outs.some(o => o.final.length > 4)) err = (task.hazardCheck && outs.some(o => o.cover.length <= 4) ? 'A hazárdmentes alakhoz 4-nél több tag kell (a hazárd-vizsgálat lépésben látod mindet). ' : '') + 'Ehhez a függvényhez 4-nél több tag kell; a DSCH-ban legfeljebb 4 bemenetű NAND/VAGY kapu van, ezt kaszkádosítani kellene. Válassz egyszerűbb függvényt.';
-      else circ = C.layout({ vars: task.vars, outputs: outs.map(o => ({ name: o.name, terms: o.final })), style });
+      else {
+        // a hivatalos megoldásokhoz igazodva: a fel nem használt bemenet (pl. A) nem kerül a rajzra
+        const used = task.vars.map((_, i) => outs.some(o => o.final.some(t => t[i] !== '-')));
+        const pick = t => [...t].filter((_, i) => used[i]).join('');
+        circ = C.layout({ vars: task.vars.filter((_, i) => used[i]), outputs: outs.map(o => ({ name: o.name, terms: o.final.map(pick) })), style });
+        if (used.includes(false)) circ.unused = task.vars.filter((_, i) => !used[i]);
+      }
     }
   } catch (e) { err = 'Nem sikerült a rajzot elkészíteni: ' + e.message; }
   return { n, outs, style, circ, err };
@@ -265,10 +271,11 @@ function drawSteps(S, task) {
   return `<ol class="howto">
     <li>Bal oldalra írd fel a bemeneteket (${task.vars.join(', ')}), és húzz mindegyikből egy függőleges vezetéket („sín”).</li>
     ${inv.length ? `<li>A negált változókhoz (${inv.map(v => v + '̅').join(', ')}) tegyél egy-egy invertert: <b>„1” feliratú doboz, a kimenetén kis körrel</b>. A kimenetéből is sín indul.</li>` : ''}
-    <li>Első szint: ${g1.length} db ${S.style === 'nand' ? 'NAND' : 'ÉS'} kapu – <b>„&amp;” feliratú doboz${S.style === 'nand' ? ', kimenetén körrel' : ''}</b>, minden szorzattaghoz egy: ${S.circ.NL.terms.filter(e => e.kind === 'gate').map(e => L.termHTML(e.t, task.vars)).join(', ')}.</li>
+    <li>Első szint: ${g1.length} db ${S.style === 'nand' ? 'NAND' : 'ÉS'} kapu – <b>„&amp;” feliratú doboz${S.style === 'nand' ? ', kimenetén körrel' : ''}</b>, minden szorzattaghoz egy: ${S.circ.NL.terms.filter(e => e.kind === 'gate').map(e => L.termHTML(e.t, S.circ.spec.vars)).join(', ')}.</li>
     <li>A kapuk bemeneteit kösd a megfelelő sínre. Ahol egy sínről leágazol, oda tegyél <b>pöttyöt</b>. Pötty nélküli keresztezés = nincs összeköttetés.</li>
     ${S.circ.NL.terms.some(e => e.kind === 'pass') ? `<li>Az egyliterálos tag(ok)nál nincs első szintű kapu: ${S.style === 'nand' ? '<b>a literál negáltja</b>' : 'a literál'} megy közvetlenül a kimeneti kapura.</li>` : ''}
     <li>Második szint: ${g2.map(s => `${s.op === 'not' ? 'egy inverter' : `egy ${s.inNets.length} bemenetű ${gname(s)} kapu`}`).join(' és ')}, a kimenete ${S.outs.map(o => o.name).join(', ')}.${S.outs.length > 1 ? ' A közös tag kapuját csak egyszer rajzold meg, a kimenetét kösd mindkét kimeneti kapura!' : ''}</li>
+    ${S.circ.unused ? `<li>A(z) <b>${S.circ.unused.join(', ')}</b> bemenet a végső függvényben nem szerepel, ezért nem kell rá gomb (a hivatalos megoldás is elhagyja).</li>` : ''}
     <li>Írd mellé a végső függvényt: ${S.outs.map(o => `${o.name} = ${L.sopHTML(o.final, task.vars)}`).join('; ')}.</li></ol>`;
 }
 
@@ -277,10 +284,10 @@ function dschHTML(S, task) {
   const cnt = {}; c.syms.forEach(s => cnt[s.key] = (cnt[s.key] || 0) + 1);
   const nm = { nand2: '2 bemenetű NAND', nand3: '3 bemenetű NAND', nand4: '4 bemenetű NAND', and2: '2 bemenetű AND', and3: '3 bemenetű AND', and4: '4 bemenetű AND', or2: '2 bemenetű OR', or3: '3 bemenetű OR', or4: '4 bemenetű OR', inv: 'Inv (inverter)' };
   const gates = Object.entries(cnt).filter(([k]) => nm[k]).map(([k, v]) => `<b>${v} db ${nm[k]}</b>`).join(', ');
-  const tt = task.vars.length;
+  const tt = c.spec ? c.spec.vars.length : task.vars.length, iv = c.spec ? c.spec.vars : task.vars;
   return `<ol class="howto dsch">
     <li><b>Indítás:</b> csomagold ki a DSCH3.5 mappát, és futtasd a <code>DSCH3.5\\system\\Dsch35.exe</code>-t. <b>File → New</b>. Jobb oldalt a <b>Symbol Library</b> ablak (Basic fül) tartalmazza az elemeket – ha nem látod, nyisd meg a menüből.</li>
-    <li><b>Bemenetek:</b> a Symbol Library első ikonja a <b>Button</b> (nyomógomb). Tegyél le ${tt} gombot egymás alá a bal szélre: ${task.vars.join(', ')}. (Átnevezés: dupla kattintás a gombra – nem kötelező, de segít.)</li>
+    <li><b>Bemenetek:</b> a Symbol Library első ikonja a <b>Button</b> (nyomógomb). Tegyél le ${tt} gombot egymás alá a bal szélre: ${iv.join(', ')}. (Átnevezés: dupla kattintás a gombra – nem kötelező, de segít.)</li>
     ${S.style === 'mux' ? `<li><b>Multiplexer:</b> <b>Insert → User Symbol</b>, majd tallózd ki a <code>DSCH3.5\\RT_LEV_SYMBOLS\\MPX4_1.sym</code> fájlt (a tanszéki MPX 4-1). Lábai: S1, S0 (címzés), D0…D3 (adat), Y (kimenet).</li>
     <li><b>Konstansok:</b> a Symbol Library első sorában a <b>VDD</b> (logikai 1, felfelé mutató nyíl) és a <b>VSS</b> (logikai 0, föld) szimbólum. Kösd a D bemenetekre: ${task.mux.data.map((d, i) => `D${i} → ${d === '1' ? 'VDD' : d === '0' ? 'VSS' : esc(d)}`).join(', ')}.</li>` : `<li><b>Kapuk:</b> ${gates}. Az inverter a háromszög alakú <b>Inv</b>, a kapukat a NAND / AND / OR sorokból választhatod (az ikon fölé víve kiírja a nevét).</li>`}
     <li><b>Kimenet:</b> ${S.outs.length} db <b>LED</b> (light) – a gombok alatti sorban. Logikai 1-nél pirosan világít.</li>
