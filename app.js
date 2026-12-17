@@ -438,7 +438,7 @@ function renderGen() {
       <label for="exprIn"><span class="hand">ZH-képlet</span> F =</label>
       <input id="exprIn" spellcheck="false" placeholder="pl. AB' + A'C' + AB'C'" value="${esc(st.expr || '')}">
       <button class="btn main" type="submit">Beolvas és megold</button>
-      <p class="hint">Tagadás: <code>A'</code> vagy <code>!A</code> · egész tag tagadása: <code>(AC)'</code> · ÉS: egymás mellé írás vagy <code>*</code> · VAGY: <code>+</code>. Változók: A, B, C, D (A az MSB).</p>
+      <p class="hint">Bemásolhatod úgy is, ahogy a feladatlapon van (<code>Q = AB' + A'C'</code>), vagy mintermlistaként (<code>0,2,4,5</code>). Tagadás: <code>A'</code> vagy <code>!A</code> · egész tag tagadása: <code>(AC)'</code> · ÉS: egymás mellé írás vagy <code>*</code> · VAGY: <code>+</code>. Változók: A, B, C, D (A az MSB).</p>
       <p class="warn" id="exprErr" hidden></p>
     </form>
     <div class="gen-edit"><div id="edKm"></div><div class="gen-spec"><p class="formula" id="spec"></p><button class="btn main" id="solveBtn">Megoldás lépésenként ↓</button><p class="hint">Tipp: előbb próbáld megoldani papíron, csak utána nyisd ki!</p></div></div>
@@ -451,10 +451,11 @@ function renderGen() {
     const val = $('#exprIn').value.trim(), err = $('#exprErr');
     try {
       const r = L.fromExpr(val);
-      st.n = r.n; st.ones = r.ones; st.dc = []; st.expr = val; err.hidden = true;
+      st.n = r.n; st.ones = r.ones; st.dc = []; err.hidden = true;
+      if (r.list) delete st.expr; else st.expr = val;
       if (st.n > 3 && st.style === 'mux') st.style = 'nand';
       save(); ed(); show();
-    } catch (x) { err.hidden = false; err.textContent = 'Nem értem a képletet: ' + x.message; }
+    } catch (x) { err.hidden = false; err.textContent = 'Nem értem a képletet: ' + x.message; $('#sol').hidden = true; $('#sol').innerHTML = ''; }
   };
   const ed = () => {
     const out = { name: 'F', ones: st.ones, dc: st.dc };

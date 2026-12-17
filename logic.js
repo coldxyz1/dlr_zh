@@ -138,10 +138,13 @@
      Írásmód: AB' + A'C' + AB'C'   vagy  A·!B + ~A~C   vagy  (AC)' (= a teljes AC szorzat tagadása, NAND)
      Tagadás: utótag ' vagy ’ vagy felülvonás-karakter (A̅), előtag ! ~ ¬ ; ÉS: egymás mellé írás, · * & ; VAGY: + | */
   function parseExpr(src) {
-    const s = String(src).normalize('NFD').replace(/\s+/g, '');
+    const s = String(src).normalize('NFD').replace(/\s+/g, '')
+      .replace(/^[A-Za-z]\w*(\([^)]*\))?=/, '')            // „Q =”, „F(A,B,C) =” előtag
+      .replace(/[‘´′ʼ¯‾^]/g, "'")                          // egyéb tagadásjelek
+      .replace(/[∧×∙•]/g, '*').replace(/[∨]/g, '+').replace(/[−–]/g, '');
     let i = 0;
     const peek = () => s[i];
-    const isNegPost = c => c === "'" || c === '’' || c === '\u0305' || c === '\u0304' || c === '`';
+    const isNegPost = c => c === "'" || c === '’' || c === '\u0332' || c === '\u0305' || c === '\u0304' || c === '`';
     const fail = msg => { throw new Error(msg + (i < s.length ? ` (a(z) ${i + 1}. karakternél: „${s[i]}”)` : '')); };
     function expr() { const t = [term()]; while (peek() === '+' || peek() === '|') { i++; t.push(term()); } return t.length === 1 ? t[0] : { op: 'or', a: t }; }
     function term() {
@@ -208,6 +211,13 @@
   }
   // képletből: változók, 1-esek, és tagonkénti bontás
   function fromExpr(src, minVars = 2) {
+    const lst = String(src).replace(/\s+/g, '').replace(/^[A-Za-z]\w*(\(1\))?=?/, '').replace(/^[(\[{]|[)\]}]$/g, '');
+    if (/^\d+(,\d+)*$/.test(lst)) {
+      const ones = [...new Set(lst.split(',').map(Number))].sort((a, b) => a - b);
+      if (ones.some(m => m > 15)) throw new Error('Mintermek legfeljebb 15-ig (4 változó)');
+      const n = Math.max(minVars, ones[ones.length - 1] > 7 ? 4 : ones[ones.length - 1] > 3 ? 3 : 2);
+      return { list: true, vars: VARS.slice(0, n), n, ones, terms: [] };
+    }
     const ast = parseExpr(src);
     const used = usedVars(ast);
     let n = Math.max(minVars, ...[...used].map(v => VARS.indexOf(v) + 1));
