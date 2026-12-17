@@ -312,6 +312,7 @@ function hazardGenHTML(S, task, uid) {
   return S.outs.map((o, oi) => {
     const hz = o.hz.hazards, add = o.hz.add;
     const method = `<p><b>Módszer (statikus 1-es hazárd, ÉS–VAGY / NAND–NAND hálózat):</b> rajzold be a K-táblába a minimális lefedés hurkait. Keress <b>két szomszédos 1-est</b> (egy változóban térnek el), amelyek <b>különböző hurokban</b> vannak, és <b>nincs olyan hurok, amely mindkettőt tartalmazza</b>. Minden ilyen határ egy hazárd: ha ott csak az az egy változó vált, a kimenetnek 1-ben kellene maradnia, de az inverter késleltetése miatt egy pillanatra mindkét szorzattag 0 lesz → a kimeneten rövid 0 impulzus (tüske).</p>
+      <p><b>Közömbösök:</b> a hurokba bevont közömbös („–”) cellák a kész hálózatban 1-et adnak, ezért a vizsgálatnál <b>1-esnek számítanak</b> – az ő határukon is lehet hazárd, azt is le kell fedni. A hurokba be nem vont közömbös 0-nak számít.</p>
       <p><b>Kiküszöbölés:</b> minden ilyen szomszédos párt fedj le egy <b>plusz (redundáns) hurokkal</b> – ez a két cellát összekötő prímimplikáns. Logikailag felesleges, de a változás alatt is 1-ben tartja a kimenetet.</p>`;
     if (!hz.length) return `<div class="hzbox" data-o="${oi}">${method}
       <div class="kms"><figure class="kmfig"><figcaption>${o.name} = ${L.sopHTML(o.cover, vars)}</figcaption>${kmapSVG(n, vars, o, o.cover, { uid: uid + 'hz0' + oi })}</figure></div>
@@ -451,7 +452,7 @@ function renderHome() {
     <section class="tasks-sec">
       <h2>ZH-típusú feladatok: hazárd keresése és kiküszöbölése</h2>
       <p class="sub">Szomszédos 1-esek két hurok határán → statikus hazárd → redundáns (átfedő) hurok. Idődiagrammal, hazárdmentes kapuáramkörrel és DSCH-fájllal.</p>
-      <div class="cards">${window.TASKS.filter(t => t.hzTask).map(t => `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">${t.id.toUpperCase()}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.outputs[0].name} = ${L.fromExpr(t.expr).html}</span><span class="card-f">${(() => { const o = t.outputs[0], c = L.minimize(t.vars.length, o.ones, []).cover, h = L.hazardFix(t.vars.length, o.ones, [], c); return h.hazards.length ? `${h.hazards.length} hazárdos pár → +${h.add.map(x => L.termHTML(x, t.vars)).join(', ')}` : 'nincs statikus hazárd'; })()}</span></a>`).join('')}
+      <div class="cards">${window.TASKS.filter(t => t.hzTask).map(t => `<a class="card spot zh" href="#/feladat/${t.id}"><span class="card-n">${t.id.toUpperCase()}</span><span class="card-tag">${t.tag}</span><span class="card-t">${t.expr ? `${t.outputs[0].name} = ${L.fromExpr(t.expr).html}` : `${t.outputs[0].name}(1) = (${t.outputs[0].ones.join(', ')})<br>${t.outputs[0].name}(–) = (${t.outputs[0].dc.join(', ')})`}</span><span class="card-f">${(() => { const o = t.outputs[0], c = L.minimize(t.vars.length, o.ones, o.dc || []).cover, h = L.hazardFix(t.vars.length, o.ones, o.dc || [], c); return h.hazards.length ? `${h.hazards.length} hazárdos pár → +${h.add.map(x => L.termHTML(x, t.vars)).join(', ')}` : 'nincs statikus hazárd'; })()}</span></a>`).join('')}
         <a class="card spot gen" href="#/gyakorlo"><span class="card-n">+</span><span class="card-tag">Gyakorló</span><span class="card-t">Saját függvény hazárd-vizsgálattal</span><span class="card-f">Kapcsold be a „Hazárd-vizsgálat” gombot a Saját feladat oldalon</span></a>
       </div>
     </section>
@@ -525,7 +526,7 @@ function renderGen() {
       <label for="exprIn"><span class="hand">ZH-képlet</span> F =</label>
       <input id="exprIn" spellcheck="false" placeholder="pl. AB' + A'C' + AB'C'" value="${esc(st.expr || '')}">
       <button class="btn main" type="submit">Beolvas és megold</button>
-      <p class="hint">Bemásolhatod úgy is, ahogy a feladatlapon van (<code>Q = AB' + A'C'</code>), vagy mintermlistaként (<code>0,2,4,5</code>). Tagadás: <code>A'</code> vagy <code>!A</code> · egész tag tagadása: <code>(AC)'</code> · ÉS: egymás mellé írás vagy <code>*</code> · VAGY: <code>+</code>. Változók: A, B, C, D (A az MSB).</p>
+      <p class="hint">Bemásolhatod úgy is, ahogy a feladatlapon van (<code>Q = AB' + A'C'</code>), vagy mintermlistaként (<code>0,2,4,5</code>), közömbösökkel: <code>1,6,11 ; 0,3,5,7,9,14,15</code> (a <code>;</code> után a közömbösök). Tagadás: <code>A'</code> vagy <code>!A</code> · egész tag tagadása: <code>(AC)'</code> · ÉS: egymás mellé írás vagy <code>*</code> · VAGY: <code>+</code>. Változók: A, B, C, D (A az MSB).</p>
       <p class="warn" id="exprErr" hidden></p>
     </form>
     <div class="gen-edit"><div id="edKm"></div><div class="gen-spec"><p class="formula" id="spec"></p><button class="btn main" id="solveBtn">Megoldás lépésenként ↓</button><p class="hint">Tipp: előbb próbáld megoldani papíron, csak utána nyisd ki!</p></div></div>
@@ -538,7 +539,7 @@ function renderGen() {
     const val = $('#exprIn').value.trim(), err = $('#exprErr');
     try {
       const r = L.fromExpr(val);
-      st.n = r.n; st.ones = r.ones; st.dc = []; err.hidden = true;
+      st.n = r.n; st.ones = r.ones; st.dc = r.dc || []; err.hidden = true;
       if (r.list) delete st.expr; else st.expr = val;
       if (st.n > 3 && st.style === 'mux') st.style = 'nand';
       save(); ed(); show();
@@ -594,7 +595,7 @@ function renderCheat() {
     <section class="sheet"><h2>NAND-ra alakítás</h2><p class="formula">F = <span class="ov"><span class="ov">X + Y + Z</span></span> = <span class="ov"><span class="ov">X</span> · <span class="ov">Y</span> · <span class="ov">Z</span></span></p><ul>
       <li>Minden szorzattag → egy NAND kapu.</li><li>A tagok NAND-jainak kimenete → egy közös NAND → F.</li><li>Egy literálos tag (pl. A): a kimeneti NAND-ra <b>A̅</b> megy.</li><li>Inverter csak NAND-ból: a két bemenet összekötve.</li></ul></section>
     <section class="sheet"><h2>Többkimenetű hálózat</h2><ul><li>Keress közös tagokat (F1·F2 szorzatfüggvény prímimplikánsai).</li><li>A közös tag kapuját <b>csak egyszer</b> építsd meg, kimenetét kösd mindkét kimeneti kapura.</li><li>Néha egy nem-prím, de közös implikáns ad kevesebb kaput (52. dia: AC̅ helyett AB̅C̅).</li></ul></section>
-    <section class="sheet"><h2>Hazárdok</h2><ul><li><b>Statikus</b>: egy bemenet változik, a kimenetnek nem kellene, mégis egy rövid impulzus jelenik meg. ‚1’-es típus: 1-ben kellene maradnia, de rövid 0-t mutat.</li><li>Oka: a kapuk késleltetése (pl. az inverter később állítja be a negált jelet).</li><li><b>Kiküszöbölés</b>: a két szomszédos, de külön hurokban lévő 1-est lefedő redundáns (átfedő) prímimplikáns.</li><li><b>Dinamikus</b>: a kimenet a szintváltás közben többször vált – a statikus hazárdok megszüntetésével tűnik el. <b>Funkcionális</b>: több bemenet egyszerre változik – szinkronizálással.</li></ul></section>
+    <section class="sheet"><h2>Hazárdok</h2><ul><li><b>Statikus</b>: egy bemenet változik, a kimenetnek nem kellene, mégis egy rövid impulzus jelenik meg. ‚1’-es típus: 1-ben kellene maradnia, de rövid 0-t mutat.</li><li>Oka: a kapuk késleltetése (pl. az inverter később állítja be a negált jelet).</li><li><b>Kiküszöbölés</b>: a két szomszédos, de külön hurokban lévő 1-est lefedő redundáns (átfedő) prímimplikáns.</li><li><b>Közömbösökkel</b>: a hurokba bevont „–” cella a kész hálózatban 1-et ad, ezért a hazárd-vizsgálatnál 1-esnek számít (pl. 3–7, 11–15 határ a mintamegoldásban → CD plusz hurok).</li><li><b>„A bemenetek EXNOR relációja”</b> (4 bemenet): mind egyforma → 0000 és 1111, azaz a 0-s és 15-ös minterm.</li><li><b>Dinamikus</b>: a kimenet a szintváltás közben többször vált – a statikus hazárdok megszüntetésével tűnik el. <b>Funkcionális</b>: több bemenet egyszerre változik – szinkronizálással.</li></ul></section>
     <section class="sheet"><h2>Multiplexer (MPX 4-1)</h2><ul><li>Y = D<sub>S1S0</sub>: a címzett adatbemenet kerül a kimenetre.</li><li>Függvény megvalósítása: címzésre a változók, adatbemenetekre az igazságtábla értékei (0/1) – ez a „programozás”.</li><li>3 változó MPX 4-1-gyel: A,B címez, a D-kre 0, 1, C vagy C̅ kerül.</li><li>DSCH: Insert → User Symbol → <code>RT_LEV_SYMBOLS\\MPX4_1.sym</code>; 1 = VDD, 0 = VSS.</li></ul></section>
     <section class="sheet wide"><h2>DSCH 3.5 gyorstalpaló</h2><table class="tt small left"><tbody>
       <tr><td>Indítás</td><td><code>DSCH3.5\\system\\Dsch35.exe</code>, File → New</td></tr>

@@ -77,17 +77,29 @@
     }
     return res;
   }
-  // redundáns (átfedő) termek a hazárdmentességhez: a hazárdpárokat lefedő prímimplikánsok
+  // redundáns (átfedő) termek a hazárdmentességhez.
+  // A tárgy megoldásai szerint a vizsgálat a MEGVALÓSÍTOTT függvényen történik: a hurokba bevont közömbös
+  // cellák is 1-nek számítanak (a hálózat ott 1-et ad), ezért azok határán is lehet hazárd.
   function hazardFix(n, ones, dc, cover) {
-    const { primes } = primeImplicants(n, ones, dc);
-    const hz = staticHazards(n, ones, cover);
+    const impl = [...new Set([...ones, ...dc])].filter(m => cover.some(t => covers(t, m))).sort((a, b) => a - b);
+    const all = [...new Set([...ones, ...dc])];
+    const hz = staticHazards(n, impl, cover);
+    // jelölt javító tagok: az 1-esekből és közömbösökből képzett prímimplikánsok (0-t nem fedhetnek)
+    let cur = all.map(m => bits(m, n)); const primes = new Set();
+    while (cur.length) { const used = new Set(), next = new Set();
+      for (let i = 0; i < cur.length; i++) for (let j = i + 1; j < cur.length; j++) { const a = cur[i], b = cur[j]; let d = -1, c = 0; for (let k = 0; k < n; k++) if (a[k] !== b[k]) { c++; d = k; } if (c === 1 && a[d] !== '-' && b[d] !== '-') { next.add(a.slice(0, d) + '-' + a.slice(d + 1)); used.add(a); used.add(b); } }
+      cur.forEach(t => { if (!used.has(t)) primes.add(t); }); cur = [...next]; }
+    const cand = [...primes];
     const add = [];
-    for (const h of hz) {
-      if ([...cover, ...add].some(t => covers(t, h.a) && covers(t, h.b))) continue;
-      const p = primes.filter(p => covers(p, h.a) && covers(p, h.b)).sort(termOrder)[0];
-      if (p && !add.includes(p)) add.push(p);
+    const open = () => hz.filter(h => ![...cover, ...add].some(t => covers(t, h.a) && covers(t, h.b)));
+    // mohó: az a tag, amelyik a legtöbb még nyitott hazárdot fedi (egyenlőségnél kevesebb literál)
+    for (let guard = 0; open().length && guard < 16; guard++) {
+      const op = open();
+      const best = cand.map(t => ({ t, k: op.filter(h => covers(t, h.a) && covers(t, h.b)).length })).filter(x => x.k)
+        .sort((x, y) => y.k - x.k || litCount(x.t) - litCount(y.t) || (x.t < y.t ? 1 : -1))[0];
+      if (!best) break; add.push(best.t);
     }
-    return { hazards: hz, add };
+    return { hazards: hz, add, impl, dcUsed: impl.filter(m => dc.includes(m)) };
   }
 
   // K-tábla geometria (a diák szerinti elrendezés)
@@ -211,12 +223,18 @@
   }
   // képletből: változók, 1-esek, és tagonkénti bontás
   function fromExpr(src, minVars = 2) {
-    const lst = String(src).replace(/\s+/g, '').replace(/^[A-Za-z]\w*(\(1\))?=?/, '').replace(/^[(\[{]|[)\]}]$/g, '');
-    if (/^\d+(,\d+)*$/.test(lst)) {
-      const ones = [...new Set(lst.split(',').map(Number))].sort((a, b) => a - b);
-      if (ones.some(m => m > 15)) throw new Error('Mintermek legfeljebb 15-ig (4 változó)');
-      const n = Math.max(minVars, ones[ones.length - 1] > 7 ? 4 : ones[ones.length - 1] > 3 ? 3 : 2);
-      return { list: true, vars: VARS.slice(0, n), n, ones, terms: [] };
+    // mintermlista: „1,6,11” vagy „1,6,11 ; 3,5,7” (közömbösök) vagy „Y(1)=(1,6,11) Y(-)=(3,5,7)”
+    const raw = String(src).replace(/\s+/g, '');
+    const parts = raw.split(/;|\/|[A-Za-z]\w*\((?:-|–|d|x|X|dc)\)=?|(?:-|–|dc|x)[:=]/);
+    const clean = p => (p || '').replace(/^[A-Za-z]\w*\(1\)=?|^[A-Za-z]\w*[:=]|^1[:=]/, '').replace(/[()\[\]{}]/g, '').replace(/,$/, '');
+    const L1 = clean(parts[0]), L2 = clean(parts.slice(1).join(','));
+    if (/^\d+(,\d+)*$/.test(L1) && (L2 === '' || /^\d+(,\d+)*$/.test(L2))) {
+      const num = x => x ? [...new Set(x.split(',').map(Number))].sort((a, b) => a - b) : [];
+      const ones = num(L1), dc = num(L2).filter(m => !ones.includes(m));
+      if ([...ones, ...dc].some(m => m > 15)) throw new Error('Mintermek legfeljebb 15-ig (4 változó)');
+      const mx = Math.max(...ones, ...dc);
+      const n = Math.max(minVars, mx > 7 ? 4 : mx > 3 ? 3 : 2);
+      return { list: true, vars: VARS.slice(0, n), n, ones, dc, terms: [] };
     }
     const ast = parseExpr(src);
     const used = usedVars(ast);
