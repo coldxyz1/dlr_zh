@@ -83,6 +83,18 @@ window.TASKS = [
       'A címző (select) bemenetekre a változókat kötjük (S1 = A, S0 = B), az adatbemenetekre pedig az igazságtábla adott sorának értékét: D0 = 0, D1 = 1, D2 = 1, D3 = 0. Ezt hívják a multiplexer „programozásának”.',
       'DSCH-ban a konstans 1 a VDD, a konstans 0 a VSS szimbólum.'
     ]
+  },
+  {
+    id: 'muxexnor', slides: 'Pót ZH 2026', tag: 'Multiplexer – ZH',
+    title: 'EXNOR függvény multiplexerrel',
+    statement: 'Tervezzen meg, majd valósítson meg (programozzon fel) 2 változóra (X1, X2) a változók EXNOR függvényének eredményét realizáló áramköri egységet egyetlen multiplexerrel!',
+    vars: ['X1', 'X2'], outputs: [{ name: 'F', ones: [0, 3], dc: [] }], style: 'mux', showMinterm: true,
+    mux: { sel: ['X1', 'X2'], data: ['1', '0', '0', '1'] },
+    notes: [
+      'Az EXNOR (ekvivalencia) akkor 1, ha a két bemenet egyforma: F = X̅1X̅2 + X1X2, vagyis F(1) = (0, 3). Ez az EXOR tagadása.',
+      'Egyetlen MPX 4-1 kell: S1 = X1, S0 = X2 (X1 az MSB), az adatbemenetekre az igazságtábla oszlopa kerül: D0 = 1 (VDD), D1 = 0 (VSS), D2 = 0 (VSS), D3 = 1 (VDD).',
+      'Ellenőrzés: X1X2 = 00 → D0 = 1, 01 → D1 = 0, 10 → D2 = 0, 11 → D3 = 1 – pont az EXNOR. (Az EXOR-os feladathoz képest csak az adatbemenetek fordulnak meg.)'
+    ]
   }
 ];
 
