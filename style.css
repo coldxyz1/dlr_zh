@@ -296,3 +296,5 @@ code,.mono{font-family:var(--mono);font-size:.9em}
 .topnav a{white-space:nowrap}
 @media (max-width:560px){.top{gap:6px}.topnav{gap:0}.topnav a{padding:6px 7px;font-size:.8rem}.brand{font-size:1rem}.themebtn{width:34px;height:34px}}
 @media (max-width:370px){.brand{display:none}}
+.card.gen .card-n,.card.cheat .card-n{color:#c8321f}
+html[data-theme="light"] .card.gen .card-n,html[data-theme="light"] .card.cheat .card-n{color:var(--mark)}
