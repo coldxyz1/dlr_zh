@@ -639,5 +639,18 @@ window.confettiBurst = (el) => {
   tick();
 };
 
+/* téma váltó: alapból sötét */
+const tb = $('#themeBtn');
+const setTheme = t => {
+  if (t === 'light') document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  store.set('dlr_theme_v', t);
+  try { localStorage.setItem('dlr_theme', t); } catch {}
+  tb.textContent = t === 'light' ? '☾' : '☀';
+  tb.setAttribute('aria-label', t === 'light' ? 'Sötét mód' : 'Világos mód');
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#e9f0ec' : '#11191c';
+};
+setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+tb.onclick = () => { const nt = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.startViewTransition && !reduce ? document.startViewTransition(() => setTheme(nt)) : setTheme(nt); };
+
 go();
 })();

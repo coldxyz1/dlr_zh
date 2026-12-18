@@ -25,7 +25,9 @@
   addEventListener('pointerdown', () => r.classList.add('down')); addEventListener('pointerup', () => r.classList.remove('down'));
   document.addEventListener('mouseleave', () => document.documentElement.classList.remove('cx-on'));
   document.addEventListener('mouseenter', () => seen && document.documentElement.classList.add('cx-on'));
+  let trail = '226,235,231', tt = 0;
   const loop = () => {
+    if (performance.now() - tt > 500) { tt = performance.now(); trail = getComputedStyle(document.documentElement).getPropertyValue('--trail').trim() || trail; }
     rx += (mx - rx) * .2; ry += (my - ry) * .2;
     d.style.transform = `translate(${mx}px,${my}px)`; r.style.transform = `translate(${rx}px,${ry}px)`;
     const now = performance.now();
@@ -33,7 +35,7 @@
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = 1; i < pts.length; i++) {
       const a = 1 - (now - pts[i].t) / 420;
-      ctx.strokeStyle = `rgba(31,42,46,${a * .35})`; ctx.lineWidth = 1 + a * 1.4; ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(${trail},${a * .35})`; ctx.lineWidth = 1 + a * 1.4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
     }
     requestAnimationFrame(loop);

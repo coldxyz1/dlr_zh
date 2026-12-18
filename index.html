@@ -5,17 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DLR ZH – Kombinációs hálózatok lépésről lépésre</title>
 <meta name="description" content="Digitális logikai rendszerek ZH gyakorló: Karnaugh-tábla, NAND-megvalósítás, többkimenetű hálózat, hazárd, multiplexer – papíron és DSCH 3.5-ben, lépésről lépésre.">
-<meta name="theme-color" content="#e9f0ec">
+<meta name="theme-color" content="#11191c">
+<script>try{if(localStorage.getItem("dlr_theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
 <style>
 /* betöltő képernyő – inline, hogy azonnal megjelenjen */
-#boot{position:fixed;inset:0;z-index:90;display:grid;place-items:center;font:500 14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#1f2a2e;
-  background:#e9f0ec;background-image:linear-gradient(rgba(40,120,100,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(40,120,100,.13) 1px,transparent 1px);background-size:12px 12px;
+:root{--bp:#11191c;--bi:#e2ebe7;--bg:rgba(120,210,185,.08);--bl:#3a4a4f}html[data-theme=light]{--bp:#e9f0ec;--bi:#1f2a2e;--bg:rgba(40,120,100,.13);--bl:#c9d4cf}
+#boot{position:fixed;inset:0;z-index:90;display:grid;place-items:center;font:500 14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--bi);
+  background:var(--bp);background-image:linear-gradient(var(--bg) 1px,transparent 1px),linear-gradient(90deg,var(--bg) 1px,transparent 1px);background-size:12px 12px;
   transition:clip-path .7s cubic-bezier(.76,0,.24,1);clip-path:inset(0 0 0 0);animation:bootFail .01s 4.5s forwards}
 #boot svg{width:min(320px,70vw);height:auto;overflow:visible}
-#boot .g{fill:none;stroke:#1f2a2e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:bootDraw .55s cubic-bezier(.6,0,.3,1) forwards}
+#boot .g{fill:none;stroke:var(--bi);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:bootDraw .55s cubic-bezier(.6,0,.3,1) forwards}
 #boot .g:nth-child(2){animation-delay:.12s}#boot .g:nth-child(3){animation-delay:.24s}#boot .g:nth-child(4){animation-delay:.36s}#boot .g:nth-child(5){animation-delay:.48s}
-#boot .led{fill:#c9d4cf;transition:fill .2s}#boot.done .led{fill:#e23b2e;filter:drop-shadow(0 0 8px #e23b2e)}
-#boot .amp{font:700 30px Georgia,serif;fill:#1f2a2e;opacity:0;animation:bootIn .3s .5s forwards}
+#boot .led{fill:var(--bl);transition:fill .2s}#boot.done .led{fill:#e23b2e;filter:drop-shadow(0 0 8px #e23b2e)}
+#boot .amp{font:700 30px Georgia,serif;fill:var(--bi);opacity:0;animation:bootIn .3s .5s forwards}
 #boot .meta{display:flex;justify-content:space-between;width:min(320px,70vw);margin-top:16px}
 #boot .pct{font-variant-numeric:tabular-nums}
 #boot .skip{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));font-size:12px;opacity:.6}
@@ -67,6 +69,7 @@ b.addEventListener('pointerdown',fin);addEventListener('keydown',function k(){fi
     <a href="#/gyakorlo" data-nav="gen">Saját feladat</a>
     <a href="#/puska" data-nav="cheat">ZH-puska</a>
   </nav>
+  <button class="themebtn" id="themeBtn" type="button" aria-label="Világos mód"></button>
 </header>
 
 <main id="view"></main>
